@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python3 main.py)",
+      "Bash(python3 -m unittest:*)",
+      "Bash(.venv/bin/python:*)"
+    ],
+    "deny": [
+      "Edit(./course_materials/**)",
+      "Edit(./data/raw/**)"
+    ]
+  }
+}
