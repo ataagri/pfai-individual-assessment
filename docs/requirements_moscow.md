@@ -76,7 +76,7 @@ The brief requires these. Without them the submission does not meet the learning
 - [x] M20 Filter by at least three criteria: member, item, date range
 
 ### Presentation
-- [ ] M24 Three charts: top items bar chart, monthly baskets line chart, basket size histogram
+- [x] M24 Three charts: top items bar chart, monthly baskets line chart, basket size histogram
 - [ ] M23 Command-line menu: load/refresh, view records, run queries, filter, CRUD,
       statistics, run algorithm, export, charts
 
