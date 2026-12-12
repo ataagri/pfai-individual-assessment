@@ -1,12 +1,48 @@
 # Requirements (MoSCoW)
 
-Taken from the coursework brief. Work top to bottom: finish and test every **Must** before
-any **Should**, every **Should** before any **Could**. Tick items as they are done.
-New ideas are added here with a priority before anyone codes them.
+Taken from the coursework brief. Finish and test every **Must** before any **Should**, every
+**Should** before any **Could**. Within the Musts, follow the work order below, not the item
+numbers. Tick items as they are done. New ideas are added here with a priority before anyone
+codes them.
+
+## Work order
+
+One session per class. A session is done when its tests pass and its report notes are written.
+
+| Session | Items | Class or output |
+|---|---|---|
+| 0 | M32, M33 | `config.json`, `ActivityLogger` |
+| 1 | M1 | `DataLoader` |
+| 2 | M2–M6 | `DataCleaner` |
+| 3 | M7, M8, M34 | `DatabaseManager` |
+| 4 | M9–M11 (collect M30 here) | `BasketRepository` |
+| 5 | M21, M22 | `ItemGraph` |
+| 6 | M13–M20 | `BasketAnalytics` |
+| 7 | M24 | `VisualisationService` |
+| 8 | M26 | `ReportExporter` |
+| 9 | M23, M25 | `UserInterface`, `main.py` |
+| 10 | M28, M29, M31 | README, screenshots, report |
+
+Why this order differs from the numbers:
+
+- **Session 0 comes first** because CLAUDE.md requires paths from `config.json` and logged
+  errors in every class. Without them, early classes would hard-code paths and be rewritten.
+- **`ItemGraph` (M21, M22) comes before analytics** because the graph is what answers common
+  item combinations (M18) and "also bought" (M19).
+- **M34 indexes go with the schema** because CLAUDE.md defines them as part of it.
+- **The menu (M23) is last** because it calls every other class. Unit tests cover each class
+  before then.
+
+Not sessions of their own: **M12** (`?` placeholders), **M25** (invalid input) and **M27**
+(unit tests) apply in every session. M27 is done when every class has its test file.
 
 ## Must have
 
 The brief requires these. Without them the submission does not meet the learning outcomes.
+
+### Foundations
+- [ ] M32 Configuration file `config.json` for paths and settings (was S3)
+- [ ] M33 Log user activity and errors to `outputs/logs/activity.log` (was S2)
 
 ### Data loading and cleaning
 - [ ] M1 Load the CSV and check `Member_number`, `Date`, `itemDescription` are present
@@ -18,11 +54,16 @@ The brief requires these. Without them the submission does not meet the learning
 
 ### Database (SQLite)
 - [ ] M7 Create tables `members`, `items`, `baskets`, `basket_items` with primary and foreign keys
+- [ ] M34 Indexes on member, date and item columns, and a note on why (was S1)
 - [ ] M8 Insert the cleaned records
 - [ ] M9 Retrieve and search by member, item, date and date range
 - [ ] M10 Add, update and delete a basket record
 - [ ] M11 Summary queries (counts, top items, top members)
 - [ ] M12 All queries use `?` placeholders (no string-built SQL)
+
+### Data structure and algorithm
+- [ ] M21 `ItemGraph` co-occurrence graph (adjacency list)
+- [ ] M22 At least one algorithm on it (top-k related items with `heapq`), with Big-O
 
 ### Analytics
 - [ ] M13 Totals: records, unique members, unique items, baskets
@@ -30,18 +71,14 @@ The brief requires these. Without them the submission does not meet the learning
 - [ ] M15 Most active members and purchases per member
 - [ ] M16 Daily or monthly basket activity
 - [ ] M17 Basket size analysis
-- [ ] M18 Common item combinations
-- [ ] M19 "Customers who bought this also bought..."
+- [ ] M18 Common item combinations (uses `ItemGraph`)
+- [ ] M19 "Customers who bought this also bought..." (uses `ItemGraph`)
 - [ ] M20 Filter by at least three criteria: member, item, date range
 
-### Data structure and algorithm
-- [ ] M21 `ItemGraph` co-occurrence graph (adjacency list)
-- [ ] M22 At least one algorithm on it (top-k related items with `heapq`), with Big-O
-
 ### Presentation
+- [ ] M24 Three charts: top items bar chart, monthly baskets line chart, basket size histogram
 - [ ] M23 Command-line menu: load/refresh, view records, run queries, filter, CRUD,
       statistics, run algorithm, export, charts
-- [ ] M24 Three charts: top items bar chart, monthly baskets line chart, basket size histogram
 
 ### Extension features (brief asks for at least three)
 - [ ] M25 Handle invalid inputs without crashing
@@ -58,13 +95,10 @@ The brief requires these. Without them the submission does not meet the learning
 
 Clear value and easy to add once the Musts work.
 
-- [ ] S1 Indexes on member, date and item columns (and a note on why)
-- [ ] S2 Log user activity to `outputs/logs/activity.log`
-- [ ] S3 Configuration file `config.json` for paths and settings
-- [ ] S4 Export analytics reports (top items, top members) to CSV
-- [ ] S5 Breadth-first search on `ItemGraph` to find items within N steps
-- [ ] S6 Extra filters: month, year, basket size
-- [ ] S7 Class or architecture diagram for the report (`docs/`)
+- [ ] S1 Export analytics reports (top items, top members) to CSV
+- [ ] S2 Breadth-first search on `ItemGraph` to find items within N steps
+- [ ] S3 Extra filters: month, year, basket size
+- [ ] S4 Class or architecture diagram for the report (`docs/`)
 
 ## Could have
 
