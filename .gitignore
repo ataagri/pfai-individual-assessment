@@ -8,3 +8,6 @@ __pycache__/
 
 # Generated logs
 outputs/logs/*.log
+
+# Report drafts and notes stay local only
+report/

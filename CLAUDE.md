@@ -91,6 +91,7 @@ course_materials/          brief, rubric, lecture slides, read-only
 | `item_graph.py` | `ItemGraph` | The advanced data structure and its algorithms |
 | `visualisation_service.py` | `VisualisationService` | matplotlib charts saved to `outputs/charts/` |
 | `report_exporter.py` | `ReportExporter` | Write CSV files to `outputs/exports/` |
+| `config_loader.py` | `load_config()` (function) | Read `config.json`, check required keys exist |
 | `activity_logger.py` | `ActivityLogger` | Set up `logging` to `outputs/logs/activity.log` |
 | `user_interface.py` | `UserInterface` | Command-line menu, input validation |
 

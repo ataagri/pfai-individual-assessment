@@ -41,8 +41,8 @@ Not sessions of their own: **M12** (`?` placeholders), **M25** (invalid input) a
 The brief requires these. Without them the submission does not meet the learning outcomes.
 
 ### Foundations
-- [ ] M32 Configuration file `config.json` for paths and settings (was S3)
-- [ ] M33 Log user activity and errors to `outputs/logs/activity.log` (was S2)
+- [x] M32 Configuration file `config.json` for paths and settings (was S3)
+- [x] M33 Log user activity and errors to `outputs/logs/activity.log` (was S2)
 
 ### Data loading and cleaning
 - [ ] M1 Load the CSV and check `Member_number`, `Date`, `itemDescription` are present
