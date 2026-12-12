@@ -556,11 +556,11 @@ class UserInterface:
     def show_totals(self):
         """Show the number of purchases, members, items and baskets."""
         totals = self.analytics.get_totals()
-        self.show(f"Purchases (rows in the CSV): {totals['purchases']:,}")
-        self.show(f"Members:                     {totals['members']:,}")
-        self.show(f"Items:                       {totals['items']:,}")
-        self.show(f"Baskets:                     {totals['baskets']:,}")
-        self.show(f"Different items in baskets:  {totals['basket_items']:,}")
+        self.show(f"Purchases (rows in the CSV):    {totals['purchases']:,}")
+        self.show(f"Members:                        {totals['members']:,}")
+        self.show(f"Items:                          {totals['items']:,}")
+        self.show(f"Baskets:                        {totals['baskets']:,}")
+        self.show(f"Basket lines (repeats merged):  {totals['basket_items']:,}")
 
     def show_items(self):
         """Show the most and the least purchased items."""

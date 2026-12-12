@@ -484,8 +484,9 @@ class TestStatisticsAndGraph(InterfaceTestCase):
     def test_totals(self):
         ui, console = self.make_ui([])
         ui.show_totals()
-        self.assertIn("Purchases (rows in the CSV): 9", console.lines)
-        self.assertIn("Baskets:                     4", console.lines)
+        self.assertIn("Purchases (rows in the CSV):    9", console.lines)
+        self.assertIn("Baskets:                        4", console.lines)
+        self.assertIn("Basket lines (repeats merged):  8", console.lines)
 
     def test_most_and_least_items_use_top_n(self):
         ui, console = self.make_ui([])
