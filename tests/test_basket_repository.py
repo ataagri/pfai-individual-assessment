@@ -75,6 +75,20 @@ class TestRetrieve(RepositoryTestCase):
     def test_get_unknown_basket_is_empty(self):
         self.assertEqual(self.repository.get_basket(999), [])
 
+    def test_get_basket_item_names(self):
+        self.assertEqual(
+            self.repository.get_basket_item_names(),
+            [(1, "sausage"), (1, "whole milk"), (2, "whole milk"), (3, "tropical fruit")],
+        )
+
+    def test_get_basket_item_names_follows_changes(self):
+        # The graph is rebuilt from this, so a deleted basket must disappear from it.
+        self.repository.delete_basket(1)
+        self.assertEqual(
+            self.repository.get_basket_item_names(),
+            [(2, "whole milk"), (3, "tropical fruit")],
+        )
+
 
 class TestSearch(RepositoryTestCase):
     """Search by member, item, date and date range."""

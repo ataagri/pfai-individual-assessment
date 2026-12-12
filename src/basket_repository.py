@@ -142,6 +142,19 @@ class BasketRepository:
             (basket_id,),
         ).fetchall()
 
+    def get_basket_item_names(self):
+        """Return which items are in which basket, to build the ItemGraph from.
+
+        Returns:
+            list of (basket_id, item_name) tuples, one per item per basket.
+        """
+        return self.connection.execute(
+            """SELECT bi.basket_id, i.item_name
+               FROM basket_items bi
+               JOIN items i ON i.item_id = bi.item_id
+               ORDER BY bi.basket_id, i.item_name"""
+        ).fetchall()
+
     def find_by_member(self, member_id):
         """Return every item bought by one member, oldest basket first.
 

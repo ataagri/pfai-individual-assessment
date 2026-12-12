@@ -62,8 +62,8 @@ The brief requires these. Without them the submission does not meet the learning
 - [ ] M12 All queries use `?` placeholders (no string-built SQL)
 
 ### Data structure and algorithm
-- [ ] M21 `ItemGraph` co-occurrence graph (adjacency list)
-- [ ] M22 At least one algorithm on it (top-k related items with `heapq`), with Big-O
+- [x] M21 `ItemGraph` co-occurrence graph (adjacency list)
+- [x] M22 At least one algorithm on it (top-k related items with `heapq`), with Big-O
 
 ### Analytics
 - [ ] M13 Totals: records, unique members, unique items, baskets

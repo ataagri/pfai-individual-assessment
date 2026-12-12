@@ -1,0 +1,122 @@
+"""Tests for ItemGraph."""
+
+import unittest
+
+from src.item_graph import ItemGraph
+
+# Basket 1: milk, bread, butter. Basket 2: milk, bread. Basket 3: milk, eggs.
+# Basket 4: soda alone. So milk-bread = 2, milk-butter = 1, bread-butter = 1, milk-eggs = 1.
+SAMPLE_ROWS = [
+    (1, "whole milk"),
+    (1, "bread"),
+    (1, "butter"),
+    (2, "whole milk"),
+    (2, "bread"),
+    (3, "whole milk"),
+    (3, "eggs"),
+    (4, "soda"),
+]
+
+
+class GraphTestCase(unittest.TestCase):
+    """Give each test a graph built from SAMPLE_ROWS."""
+
+    def setUp(self):
+        self.graph = ItemGraph()
+        self.graph.build(SAMPLE_ROWS)
+
+
+class TestBuild(GraphTestCase):
+    """build() and add_basket() create the right nodes, edges and weights."""
+
+    def test_counts(self):
+        self.assertEqual(self.graph.item_count(), 5)
+        self.assertEqual(self.graph.edge_count(), 4)
+
+    def test_weight_counts_shared_baskets(self):
+        self.assertEqual(self.graph.weight("whole milk", "bread"), 2)
+        self.assertEqual(self.graph.weight("whole milk", "eggs"), 1)
+
+    def test_edges_stored_both_ways(self):
+        self.assertEqual(self.graph.weight("bread", "whole milk"), 2)
+
+    def test_never_together_is_zero(self):
+        self.assertEqual(self.graph.weight("eggs", "butter"), 0)
+
+    def test_single_item_basket_is_a_node_without_edges(self):
+        self.assertTrue(self.graph.has_item("soda"))
+        self.assertEqual(self.graph.adjacency["soda"], {})
+
+    def test_row_order_does_not_matter(self):
+        reversed_graph = ItemGraph()
+        reversed_graph.build(list(reversed(SAMPLE_ROWS)))
+        self.assertEqual(reversed_graph.weight("whole milk", "bread"), 2)
+        self.assertEqual(reversed_graph.edge_count(), 4)
+
+    def test_build_replaces_old_graph(self):
+        self.graph.build([(1, "tea"), (1, "sugar")])
+        self.assertEqual(self.graph.item_count(), 2)
+        self.assertFalse(self.graph.has_item("whole milk"))
+
+    def test_empty_rows_give_empty_graph(self):
+        graph = ItemGraph()
+        graph.build([])
+        self.assertEqual(graph.item_count(), 0)
+        self.assertEqual(graph.edge_count(), 0)
+
+    def test_repeated_item_in_basket_has_no_self_edge(self):
+        graph = ItemGraph()
+        graph.add_basket(["tea", "tea", "sugar"])
+        self.assertEqual(graph.weight("tea", "sugar"), 1)
+        self.assertNotIn("tea", graph.adjacency["tea"])
+
+    def test_build_is_logged(self):
+        with self.assertLogs("src.item_graph", level="INFO") as logs:
+            ItemGraph().build(SAMPLE_ROWS)
+        self.assertIn("5 items, 4 edges from 4 baskets", logs.output[0])
+
+
+class TestTopRelated(GraphTestCase):
+    """top_related() ranks an item's neighbours by shared baskets."""
+
+    def test_highest_weight_first(self):
+        related = self.graph.top_related("whole milk", 3)
+        self.assertEqual(related[0], ("bread", 2))
+        self.assertEqual(len(related), 3)
+
+    def test_k_limits_result(self):
+        self.assertEqual(self.graph.top_related("whole milk", 1), [("bread", 2)])
+
+    def test_k_larger_than_neighbours(self):
+        self.assertEqual(len(self.graph.top_related("eggs", 10)), 1)
+
+    def test_ties_keep_first_linked_order(self):
+        # butter (basket 1) was linked to milk before eggs (basket 3).
+        self.assertEqual(
+            self.graph.top_related("whole milk", 3),
+            [("bread", 2), ("butter", 1), ("eggs", 1)],
+        )
+
+    def test_item_bought_alone_has_no_related(self):
+        self.assertEqual(self.graph.top_related("soda", 5), [])
+
+    def test_unknown_item_refused(self):
+        with self.assertRaises(ValueError):
+            self.graph.top_related("caviar", 5)
+
+    def test_names_are_exact(self):
+        # The graph uses stored lower-case names; it does no text cleaning itself.
+        with self.assertRaises(ValueError):
+            self.graph.top_related("Whole Milk", 5)
+
+    def test_zero_k_refused(self):
+        with self.assertRaises(ValueError):
+            self.graph.top_related("whole milk", 0)
+
+    def test_unknown_item_in_weight_refused(self):
+        with self.assertRaises(ValueError):
+            self.graph.weight("whole milk", "caviar")
+
+
+if __name__ == "__main__":
+    unittest.main()
