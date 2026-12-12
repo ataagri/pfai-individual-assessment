@@ -84,11 +84,11 @@ The brief requires these. Without them the submission does not meet the learning
 - [x] M25 Handle invalid inputs without crashing
 - [x] M26 Export filtered data to CSV
 - [x] M27 Unit tests (`unittest`)
-- [ ] M28 README with installation and run instructions
+- [x] M28 README with installation and run instructions
 
 ### Deliverables
 - [ ] M29 Screenshots of the system running
-- [ ] M30 Example SQL queries with their output
+- [x] M30 Example SQL queries with their output
 - [ ] M31 Reflective report, 10 sections, max 2,800 words
 
 ## Should have
