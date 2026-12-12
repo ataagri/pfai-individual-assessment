@@ -42,7 +42,9 @@ exports the supermarket basket dataset. The full brief is in `course_materials/`
 - 38,765 rows; 3,898 members; 167 items; 14,963 baskets (member + date)
 - Dates from 2014-01-01 to 2015-12-30; no missing values; no invalid dates
 - 759 exact duplicate rows (same member, date, item)
-- Item names are already consistent (167 before and after strip/lower)
+- Item names: 167 before and after strip/lower, so no two spellings merge. But 4 names
+  (823 rows) do change: `'cream cheese '`, `'roll products '` (trailing space),
+  `'UHT-milk'`, `'Instant food products'` (capitals). Checked 2026-12-12.
 - No price, revenue, branch or customer data: analyse behaviour, not sales
 
 **Duplicate decision:** a repeated member-date-item row is treated as the member buying that

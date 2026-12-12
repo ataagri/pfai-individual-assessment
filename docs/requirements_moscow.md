@@ -46,11 +46,11 @@ The brief requires these. Without them the submission does not meet the learning
 
 ### Data loading and cleaning
 - [x] M1 Load the CSV and check `Member_number`, `Date`, `itemDescription` are present
-- [ ] M2 Report missing values, duplicate rows, inconsistent item names and invalid dates
-- [ ] M3 Convert `Date` to a real date (`DD-MM-YYYY` in the file)
-- [ ] M4 Create an integer basket id from member + date; group items into baskets
-- [ ] M5 Handle duplicate member-date-item rows as `quantity` (decision recorded in CLAUDE.md)
-- [ ] M6 Save the cleaned dataset to `data/processed/`
+- [x] M2 Report missing values, duplicate rows, inconsistent item names and invalid dates
+- [x] M3 Convert `Date` to a real date (`DD-MM-YYYY` in the file)
+- [x] M4 Create an integer basket id from member + date; group items into baskets
+- [x] M5 Handle duplicate member-date-item rows as `quantity` (decision recorded in CLAUDE.md)
+- [x] M6 Save the cleaned dataset to `data/processed/`
 
 ### Database (SQLite)
 - [ ] M7 Create tables `members`, `items`, `baskets`, `basket_items` with primary and foreign keys
