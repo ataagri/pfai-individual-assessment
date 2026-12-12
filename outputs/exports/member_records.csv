@@ -1,0 +1,11 @@
+basket_id,member_id,basket_date,item_name,quantity
+2985,1808,2014-11-29,meat,1
+2985,1808,2014-11-29,whole milk,1
+2986,1808,2014-12-15,citrus fruit,1
+2986,1808,2014-12-15,napkins,1
+2986,1808,2014-12-15,sugar,1
+2987,1808,2015-02-04,long life bakery product,1
+2987,1808,2015-02-04,semi-finished bread,1
+2988,1808,2015-07-21,candy,1
+2988,1808,2015-07-21,rolls/buns,1
+2988,1808,2015-07-21,tropical fruit,1

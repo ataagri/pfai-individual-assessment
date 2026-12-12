@@ -82,7 +82,7 @@ The brief requires these. Without them the submission does not meet the learning
 
 ### Extension features (brief asks for at least three)
 - [ ] M25 Handle invalid inputs without crashing
-- [ ] M26 Export filtered data to CSV
+- [x] M26 Export filtered data to CSV
 - [ ] M27 Unit tests (`unittest`)
 - [ ] M28 README with installation and run instructions
 
