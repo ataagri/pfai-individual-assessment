@@ -66,14 +66,14 @@ The brief requires these. Without them the submission does not meet the learning
 - [x] M22 At least one algorithm on it (top-k related items with `heapq`), with Big-O
 
 ### Analytics
-- [ ] M13 Totals: records, unique members, unique items, baskets
-- [ ] M14 Most and least frequently purchased items
-- [ ] M15 Most active members and purchases per member
-- [ ] M16 Daily or monthly basket activity
-- [ ] M17 Basket size analysis
-- [ ] M18 Common item combinations (uses `ItemGraph`)
-- [ ] M19 "Customers who bought this also bought..." (uses `ItemGraph`)
-- [ ] M20 Filter by at least three criteria: member, item, date range
+- [x] M13 Totals: records, unique members, unique items, baskets
+- [x] M14 Most and least frequently purchased items
+- [x] M15 Most active members and purchases per member
+- [x] M16 Daily or monthly basket activity
+- [x] M17 Basket size analysis
+- [x] M18 Common item combinations (uses `ItemGraph`)
+- [x] M19 "Customers who bought this also bought..." (uses `ItemGraph`)
+- [x] M20 Filter by at least three criteria: member, item, date range
 
 ### Presentation
 - [ ] M24 Three charts: top items bar chart, monthly baskets line chart, basket size histogram
@@ -109,6 +109,8 @@ Only if all Musts and Shoulds are finished and tested.
 - [ ] C3 Export reports to Excel (needs `openpyxl`)
 - [ ] C4 Code coverage report with the `coverage` module
 - [ ] C5 Timing comparison: graph lookup vs SQL query for related items
+- [ ] C6 Lift for "also bought" and pairs, so popular items such as whole milk do not
+      top every list (found in session 6: sausage to whole milk has lift 0.94)
 
 ## Won't have (this time)
 

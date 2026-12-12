@@ -309,5 +309,52 @@ class TestSummaries(RepositoryTestCase):
         self.assertEqual(totals["purchases"], 6)
 
 
+class TestAnalyticsQueries(RepositoryTestCase):
+    """Queries added for BasketAnalytics: least items, member activity, sizes, days."""
+
+    def test_bottom_items_least_first_then_name(self):
+        self.assertEqual(
+            self.repository.bottom_items(3),
+            [("sausage", 1, 1), ("tropical fruit", 1, 1), ("whole milk", 3, 2)],
+        )
+
+    def test_bottom_items_keeps_item_with_no_purchases(self):
+        self.repository.delete_basket(3)
+        self.assertEqual(self.repository.bottom_items(1), [("tropical fruit", 0, 0)])
+
+    def test_bottom_items_zero_limit_refused(self):
+        with self.assertRaises(ValueError):
+            self.repository.bottom_items(0)
+
+    def test_item_basket_count_ignores_case(self):
+        self.assertEqual(self.repository.get_item_basket_count("Whole Milk"), ("whole milk", 2))
+
+    def test_item_basket_count_unknown_item(self):
+        self.assertIsNone(self.repository.get_item_basket_count("caviar"))
+
+    def test_item_basket_count_item_in_no_basket(self):
+        self.repository.delete_basket(3)
+        self.assertEqual(
+            self.repository.get_item_basket_count("tropical fruit"), ("tropical fruit", 0)
+        )
+
+    def test_member_activity(self):
+        self.assertEqual(self.repository.get_member_activity(), [(1000, 2, 4), (1808, 1, 1)])
+
+    def test_member_activity_keeps_member_without_baskets(self):
+        self.repository.delete_basket(3)
+        self.assertEqual(self.repository.get_member_activity()[1], (1808, 0, 0))
+
+    def test_basket_sizes_count_quantity(self):
+        self.assertEqual(self.repository.get_basket_sizes(), [3, 1, 1])
+
+    def test_daily_basket_counts(self):
+        self.repository.add_basket(2000, date(2015, 3, 15), {"sausage": 1})
+        self.assertEqual(
+            self.repository.get_daily_basket_counts(),
+            [("2015-03-15", 2), ("2015-07-21", 1), ("2015-11-25", 1)],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

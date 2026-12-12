@@ -509,6 +509,89 @@ class BasketRepository:
             (limit,),
         ).fetchall()
 
+    def bottom_items(self, limit):
+        """Return the least purchased items.
+
+        LEFT JOIN keeps an item with no purchases left (for example after its baskets
+        were deleted), so it shows as 0 instead of disappearing from the list.
+
+        Args:
+            limit: how many items to return (at least 1).
+
+        Returns:
+            list of (item_name, purchases, baskets) tuples, least purchased first.
+        """
+        self.check_limit(limit)
+        return self.connection.execute(
+            """SELECT i.item_name, COALESCE(SUM(bi.quantity), 0) AS purchases,
+                      COUNT(bi.basket_id) AS baskets
+               FROM items i
+               LEFT JOIN basket_items bi ON bi.item_id = i.item_id
+               GROUP BY i.item_id
+               ORDER BY purchases, i.item_name
+               LIMIT ?""",
+            (limit,),
+        ).fetchall()
+
+    def get_item_basket_count(self, item_name):
+        """Find an item, ignoring case, and count the baskets that contain it.
+
+        Args:
+            item_name: the item name, for example "Whole Milk".
+
+        Returns:
+            (stored_item_name, baskets) tuple, or None for an unknown item.
+        """
+        return self.connection.execute(
+            """SELECT i.item_name, COUNT(bi.basket_id)
+               FROM items i
+               LEFT JOIN basket_items bi ON bi.item_id = i.item_id
+               WHERE i.item_name = ? COLLATE NOCASE
+               GROUP BY i.item_id""",
+            (item_name,),
+        ).fetchone()
+
+    def get_member_activity(self):
+        """Return baskets and purchases for every member, including members with none.
+
+        Returns:
+            list of (member_id, baskets, purchases) tuples, ordered by member_id.
+        """
+        return self.connection.execute(
+            """SELECT m.member_id, COUNT(DISTINCT b.basket_id) AS baskets,
+                      COALESCE(SUM(bi.quantity), 0) AS purchases
+               FROM members m
+               LEFT JOIN baskets b ON b.member_id = m.member_id
+               LEFT JOIN basket_items bi ON bi.basket_id = b.basket_id
+               GROUP BY m.member_id
+               ORDER BY m.member_id"""
+        ).fetchall()
+
+    def get_basket_sizes(self):
+        """Return the size of every basket: the number of items bought, repeats included.
+
+        Returns:
+            list of ints, one per basket, in basket_id order.
+        """
+        rows = self.connection.execute(
+            """SELECT SUM(quantity) FROM basket_items
+               GROUP BY basket_id
+               ORDER BY basket_id"""
+        ).fetchall()
+        return [row[0] for row in rows]
+
+    def get_daily_basket_counts(self):
+        """Count the baskets on each day that has at least one.
+
+        Returns:
+            list of (basket_date, baskets) tuples, date as YYYY-MM-DD text, oldest first.
+        """
+        return self.connection.execute(
+            """SELECT basket_date, COUNT(*) FROM baskets
+               GROUP BY basket_date
+               ORDER BY basket_date"""
+        ).fetchall()
+
     def top_members(self, limit):
         """Return the members with the most baskets (shopping trips).
 

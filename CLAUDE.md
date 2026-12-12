@@ -54,7 +54,7 @@ report explains this choice.
 ## Tech stack (do not add more)
 
 - Python 3, standard library first: `sqlite3`, `csv`, `logging`, `unittest`, `heapq`,
-  `collections`, `datetime`, `json`, `os`
+  `collections`, `datetime`, `json`, `os`, `statistics`
 - Third party: `pandas` (loading and cleaning), `matplotlib` (charts). Listed in
   `requirements.txt`.
 - No SQLAlchemy, NetworkX, Streamlit, GUI frameworks or ML libraries.

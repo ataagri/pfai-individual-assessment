@@ -118,5 +118,38 @@ class TestTopRelated(GraphTestCase):
             self.graph.weight("whole milk", "caviar")
 
 
+class TestTopPairs(GraphTestCase):
+    """edge_list() and top_pairs() rank whole edges by shared baskets."""
+
+    def test_edge_list_has_each_edge_once(self):
+        self.assertEqual(
+            sorted(self.graph.edge_list()),
+            [
+                ("bread", "butter", 1),
+                ("bread", "whole milk", 2),
+                ("butter", "whole milk", 1),
+                ("eggs", "whole milk", 1),
+            ],
+        )
+
+    def test_highest_pair_first(self):
+        self.assertEqual(self.graph.top_pairs(1), [("bread", "whole milk", 2)])
+
+    def test_ties_keep_edge_list_order(self):
+        self.assertEqual(
+            self.graph.top_pairs(2), [("bread", "whole milk", 2), ("bread", "butter", 1)]
+        )
+
+    def test_k_larger_than_edges(self):
+        self.assertEqual(len(self.graph.top_pairs(10)), 4)
+
+    def test_empty_graph_has_no_pairs(self):
+        self.assertEqual(ItemGraph().top_pairs(5), [])
+
+    def test_zero_k_refused(self):
+        with self.assertRaises(ValueError):
+            self.graph.top_pairs(0)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -140,3 +140,41 @@ class ItemGraph:
 
         neighbours = self.adjacency[item_name]
         return heapq.nlargest(k, neighbours.items(), key=lambda pair: pair[1])
+
+    def edge_list(self):
+        """Return every edge once, as (first_item, second_item, shared_baskets).
+
+        Each edge is stored in both directions, so only the direction where the first
+        name sorts before the second is kept.
+
+        Big-O: O(V + E).
+        """
+        edges = []
+        for first, neighbours in self.adjacency.items():
+            for second, weight in neighbours.items():
+                if first < second:
+                    edges.append((first, second, weight))
+        return edges
+
+    def top_pairs(self, k):
+        """Return the k pairs of items bought together in the most baskets.
+
+        This answers "which item combinations are most common". It uses the same
+        heapq.nlargest method as top_related, over every edge instead of one item's
+        neighbours. Ties stay in edge_list() order, the same on every run.
+
+        Big-O: O(V + E log k): edge_list() is O(V + E), then nlargest keeps a heap of
+        k entries while it scans the E edges.
+
+        Args:
+            k: how many pairs to return (at least 1).
+
+        Returns:
+            list of (first_item, second_item, shared_baskets) tuples, highest first.
+
+        Raises:
+            ValueError: if k is less than 1.
+        """
+        if k < 1:
+            raise ValueError("The number of pairs must be at least 1.")
+        return heapq.nlargest(k, self.edge_list(), key=lambda edge: edge[2])
