@@ -65,8 +65,8 @@ report explains this choice.
 CLAUDE.md                  these instructions
 README.md                  install and run instructions (deliverable)
 requirements.txt           pandas, matplotlib
-main.py                    entry point: starts the command-line menu (to be written)
-config.json                file paths and settings (to be written, extension feature)
+main.py                    entry point: builds the objects, starts the command-line menu
+config.json                file paths and settings (extension feature)
 src/                       one class per module (see table below)
 tests/                     unittest tests, test_<module>.py
 data/raw/                  original CSV, never edited

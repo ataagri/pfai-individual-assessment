@@ -59,7 +59,7 @@ The brief requires these. Without them the submission does not meet the learning
 - [x] M9 Retrieve and search by member, item, date and date range
 - [x] M10 Add, update and delete a basket record
 - [x] M11 Summary queries (counts, top items, top members)
-- [ ] M12 All queries use `?` placeholders (no string-built SQL)
+- [x] M12 All queries use `?` placeholders (no string-built SQL)
 
 ### Data structure and algorithm
 - [x] M21 `ItemGraph` co-occurrence graph (adjacency list)
@@ -77,13 +77,13 @@ The brief requires these. Without them the submission does not meet the learning
 
 ### Presentation
 - [x] M24 Three charts: top items bar chart, monthly baskets line chart, basket size histogram
-- [ ] M23 Command-line menu: load/refresh, view records, run queries, filter, CRUD,
+- [x] M23 Command-line menu: load/refresh, view records, run queries, filter, CRUD,
       statistics, run algorithm, export, charts
 
 ### Extension features (brief asks for at least three)
-- [ ] M25 Handle invalid inputs without crashing
+- [x] M25 Handle invalid inputs without crashing
 - [x] M26 Export filtered data to CSV
-- [ ] M27 Unit tests (`unittest`)
+- [x] M27 Unit tests (`unittest`)
 - [ ] M28 README with installation and run instructions
 
 ### Deliverables
@@ -111,6 +111,8 @@ Only if all Musts and Shoulds are finished and tested.
 - [ ] C5 Timing comparison: graph lookup vs SQL query for related items
 - [ ] C6 Lift for "also bought" and pairs, so popular items such as whole milk do not
       top every list (found in session 6: sausage to whole milk has lift 0.94)
+- [ ] C7 List item names, or suggest close matches for an unknown item, so users need
+      not know exact names (found in session 9: "bread" is not an item, "brown bread" is)
 
 ## Won't have (this time)
 
