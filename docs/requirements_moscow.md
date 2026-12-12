@@ -53,9 +53,9 @@ The brief requires these. Without them the submission does not meet the learning
 - [x] M6 Save the cleaned dataset to `data/processed/`
 
 ### Database (SQLite)
-- [ ] M7 Create tables `members`, `items`, `baskets`, `basket_items` with primary and foreign keys
-- [ ] M34 Indexes on member, date and item columns, and a note on why (was S1)
-- [ ] M8 Insert the cleaned records
+- [x] M7 Create tables `members`, `items`, `baskets`, `basket_items` with primary and foreign keys
+- [x] M34 Indexes on member, date and item columns, and a note on why (was S1)
+- [x] M8 Insert the cleaned records
 - [ ] M9 Retrieve and search by member, item, date and date range
 - [ ] M10 Add, update and delete a basket record
 - [ ] M11 Summary queries (counts, top items, top members)

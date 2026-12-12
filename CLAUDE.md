@@ -108,9 +108,14 @@ items(item_id INTEGER PRIMARY KEY, item_name TEXT UNIQUE NOT NULL)
 baskets(basket_id INTEGER PRIMARY KEY, member_id INTEGER NOT NULL REFERENCES members,
         basket_date TEXT NOT NULL, UNIQUE(member_id, basket_date))
 basket_items(basket_item_id INTEGER PRIMARY KEY, basket_id INTEGER NOT NULL REFERENCES baskets,
-             item_id INTEGER NOT NULL REFERENCES items, quantity INTEGER NOT NULL DEFAULT 1)
+             item_id INTEGER NOT NULL REFERENCES items, quantity INTEGER NOT NULL DEFAULT 1,
+             UNIQUE(basket_id, item_id))
 ```
-Indexes on `baskets(member_id)`, `baskets(basket_date)`, `basket_items(item_id)`.
+Indexes `idx_baskets_date` on `baskets(basket_date)` and `idx_basket_items_item` on
+`basket_items(item_id)`. No separate `baskets(member_id)` index: the automatic index from
+`UNIQUE(member_id, basket_date)` already serves member searches (checked with
+`EXPLAIN QUERY PLAN`, 2026-12-12). `UNIQUE(basket_id, item_id)` keeps one row per item per
+basket, so a repeat purchase is always a `quantity`, and indexes basket lookups.
 Run `PRAGMA foreign_keys = ON` on every connection. Store dates as ISO `YYYY-MM-DD` text,
 produced by pandas or `date.isoformat()`, so they sort and compare correctly.
 
