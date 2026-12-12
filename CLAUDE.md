@@ -73,6 +73,7 @@ outputs/charts/            PNG charts
 outputs/exports/           CSV exports of filtered data and reports
 outputs/logs/              activity log
 report/                    reflective report drafts, ai_usage_log.md
+report/notes/              per-section report notes, bug log, appendix (filled while building)
 report/screenshots/        screenshots of the system running
 docs/                      requirements_moscow.md, diagrams
 course_materials/          brief, rubric, lecture slides, read-only
@@ -155,7 +156,7 @@ insights, "common item combinations" and "customers who bought this also bought"
   ```bash
   python3 -m unittest discover -s tests -v
   ```
-- A Must feature is done only when its tests pass.
+- A Must feature is done only when its tests pass and its report notes are written.
 
 ## Running the app
 
@@ -179,7 +180,17 @@ python3 main.py
 ## Report and academic integrity
 
 - Reflective report: maximum 2,800 words (+10% tolerance). Ten sections set by the brief;
-  drafts live in `report/`.
+  drafts live in `report/`. Write the prose at the end, from the notes below; keep each
+  section within its budget in `report/notes/README.md`.
+- **Fill the report notes while developing, not afterwards.** `report/notes/` has one file
+  per report section. When a feature is finished and its tests pass, add short bullets to
+  the matching section (decision, why, alternative rejected) and list its evidence, and
+  tick any point it covers. A feature is not done until its notes are written.
+  - Log every bug in `report/notes/07_testing_and_debugging.md` when it is found: what
+    happened, the cause, the fix, the test added.
+  - Long material (full schema, SQL listings, test case table) goes in
+    `report/notes/appendix.md`; appendices are outside the word count, tables in the main
+    text are not.
 - The brief allows AI collaboration, but the student must critically evaluate, modify and
   disclose it. After writing or substantially changing code or text, add one line to
   `report/ai_usage_log.md`: date, what was done, which files. The student reviews every
