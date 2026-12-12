@@ -14,3 +14,6 @@ outputs/logs/*.log
 
 # Report drafts and notes stay local only
 report/
+
+# University brief, rubric and lecture slides: not ours to publish
+course_materials/
