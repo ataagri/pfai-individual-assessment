@@ -45,7 +45,7 @@ The brief requires these. Without them the submission does not meet the learning
 - [x] M33 Log user activity and errors to `outputs/logs/activity.log` (was S2)
 
 ### Data loading and cleaning
-- [ ] M1 Load the CSV and check `Member_number`, `Date`, `itemDescription` are present
+- [x] M1 Load the CSV and check `Member_number`, `Date`, `itemDescription` are present
 - [ ] M2 Report missing values, duplicate rows, inconsistent item names and invalid dates
 - [ ] M3 Convert `Date` to a real date (`DD-MM-YYYY` in the file)
 - [ ] M4 Create an integer basket id from member + date; group items into baskets
