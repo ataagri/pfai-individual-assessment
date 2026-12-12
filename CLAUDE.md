@@ -166,6 +166,16 @@ pip install -r requirements.txt
 python3 main.py
 ```
 
+## Git and commits
+
+- **Never run git commands that change the repository**: no `git add`, `git commit`,
+  `git push`, `git branch`, `git checkout`, `git merge`, `git reset` or `git stash`. The
+  student commits everything manually. Reading with `git status`, `git diff` and `git log`
+  is fine.
+- At the end of a piece of work, suggest **one short commit message**, a single line under
+  60 characters in the imperative, for example `Add DataLoader with column validation`.
+  No body, no extra lines.
+
 ## Report and academic integrity
 
 - Reflective report: maximum 2,800 words (+10% tolerance). Ten sections set by the brief;
