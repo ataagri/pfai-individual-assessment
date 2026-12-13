@@ -59,6 +59,9 @@ class TestGetIdentity(unittest.TestCase):
     def run_app(self, allow_local=None, auth=False, user=None):
         """Run identity_app with ALLOW_LOCAL_USER, [auth] and st.user as given."""
         app = AppTest.from_function(identity_app, default_timeout=30)
+        # AppTest reads the real .streamlit/secrets.toml when app.secrets is empty, and
+        # the server's has [auth]. Any key makes it use these secrets and nothing else.
+        app.secrets["test"] = "no file secrets"
         if auth:
             app.secrets["auth"] = AUTH_SECRETS
         if user is not None:
