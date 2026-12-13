@@ -21,3 +21,6 @@ course_materials/
 # Secrets: Cognito settings and local environment files (phase 2)
 .streamlit/secrets.toml
 .env
+
+# Project skill: a link into the local .venv, broken on any other computer
+.claude/skills/developing-with-streamlit

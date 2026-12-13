@@ -8,7 +8,8 @@ the supermarket basket dataset. The full brief is in `course_materials/`.
 PostgreSQL, Docker, a Streamlit app alongside the CLI, Cognito sign-up and login, per-user
 datasets, deployment to Amazon Lightsail. Sections below marked *phase 2 target* describe
 where the code is going, not where it is. Since session 11 (2026-12-13) the database is
-PostgreSQL, run with Docker.
+PostgreSQL, run with Docker; since session 14 the Streamlit app runs alongside the CLI, on
+the same local user as the CLI until login arrives in session 15.
 
 ## The three rules that matter most
 
@@ -101,6 +102,7 @@ config.json                file paths and settings, never secrets (extension fea
 Dockerfile                 one image for the app, the CLI and the tests
 docker-compose.yml         services app and db for local runs and tests
 db/init/                   SQL run once when the db volume is new: creates the test database
+.streamlit/config.toml     Streamlit settings, no secrets (headless, no usage statistics)
 .streamlit/secrets.toml    Cognito client settings; gitignored, never committed (phase 2)
 deploy/                    pre sign-up Lambda and Lightsail deployment notes (phase 2)
 src/                       one class per module (see table below)
@@ -134,7 +136,7 @@ course_materials/          brief, rubric, lecture slides, read-only
 | `user_interface.py` | `UserInterface` | Command-line menu, input validation |
 | `dataset_manager.py` | `DatasetManager` | Create and list a user's datasets; *session 15:* from the sample or an upload |
 | `account_service.py` | `AccountService` | Find or create the user row from Cognito's `sub` (or the local user); *session 15:* record onboarding |
-| `web_interface.py` | `WebInterface` | *Phase 2:* Streamlit pages, filters, paging, sorting, forms |
+| `web_interface.py` | `WebInterface` | Streamlit pages, filters, paging, sorting, forms, CSV and PNG downloads |
 
 `main.py` and `streamlit_app.py` create these objects and pass them into each other
 (composition). Both front ends call the same repository and analytics classes; neither
@@ -232,6 +234,10 @@ insights, "common item combinations" and "customers who bought this also bought"
   descriptive (`member_id`, not `m`).
 - **Docstrings** on every class and public method: what it does, its parameters, what it
   returns.
+- **Streamlit**: before writing or changing Streamlit code, load the project skill
+  `developing-with-streamlit` (`.claude/skills/`) and read the reference it routes to. Its
+  docs match Streamlit 1.68, the version in the Docker image. Its advice still gives way to
+  this file: no decorators (so no `@st.fragment` or `@st.dialog`), no string-built SQL.
 - **Short methods**: if a method does two things, split it.
 - **Files**: always `with open(...)`. Database connections: open once in `DatabaseManager`,
   close on exit. In Streamlit, one connection per browser session (kept in
@@ -259,6 +265,12 @@ insights, "common item combinations" and "customers who bought this also bought"
   date) and the failure case (the right exception is raised).
 - **Isolation (M48)**: every repository query has a test that puts data in two users'
   datasets and checks that one user's call never returns or changes the other's rows.
+- **Web pages** are tested with Streamlit's own `streamlit.testing.v1.AppTest` (part of
+  Streamlit, no extra package): `AppTest.from_function(web_app, args=(services,))` runs
+  `WebInterface` on services built on the test connection, so pages are driven with real
+  queries inside the rolled-back transaction. The table helpers (`sort_table`, `page_rows`,
+  `csv_bytes`) are static and tested without Streamlit. `AppTest` itself logs one
+  "missing ScriptRunContext" warning per test from its constructor; it is harmless.
 - Run all tests inside Docker (this sets `TEST_DATABASE_URL`):
   ```bash
   docker compose run --rm app python -m unittest discover -s tests -v
@@ -267,17 +279,16 @@ insights, "common item combinations" and "customers who bought this also bought"
 
 ## Running the app
 
-Command-line app (since session 11):
-```bash
-docker compose build
-docker compose run --rm app python main.py
-```
-
-Phase 2 target (Streamlit on http://localhost:8501, CLI in the same image):
+Since session 14: Streamlit on http://localhost:8501 (the image's default command), the CLI
+from the same image:
 ```bash
 docker compose up --build
 docker compose run --rm app python main.py
 ```
+`streamlit_app.py` keeps one connection per browser session in `st.session_state` and starts
+the log once per process (the script reruns on every click). In the web app a column name
+chosen for sorting goes only to pandas, never to SQL; items are chosen from
+`BasketRepository.get_item_names()`, so they cannot be misspelt.
 
 ## Users, datasets and deployment (phase 2 target)
 

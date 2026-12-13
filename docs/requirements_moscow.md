@@ -35,6 +35,7 @@ notes are written.
 | 13 | M41–M43 | `BasketRepository` combined filter, `BasketAnalytics`: lift, time patterns |
 | 13b | M50, M51 | `BasketAnalytics`: member segments, repeat purchases (added after session 13) |
 | 14 | M44 | Streamlit app, `WebInterface` |
+| 14b | M52 | Professional UI and UX for the Streamlit app (added after session 14) |
 | 15 | M45–M48 | Cognito login, onboarding, uploads, isolation tests |
 | 16 | M49 | Lightsail deployment |
 | 17 | M29, M31 | Screenshots of the final system, report |
@@ -47,6 +48,8 @@ Why this order:
 - **Graph and analytics come before Streamlit** so the UI is built once, on finished methods.
 - **Login comes after the UI works** with a single local user, so UI bugs and login bugs are
   not mixed up.
+- **The UI is polished before login** (14b), so the login and onboarding pages are built in
+  the final style, and the screenshots in session 17 show it.
 - **Screenshots and the report come last** because they must show the final system.
 
 Not sessions of their own: **M12** (parameterised queries), **M25** (invalid input) and
@@ -55,7 +58,8 @@ Not sessions of their own: **M12** (parameterised queries), **M25** (invalid inp
 ## Must have
 
 The brief requires M1–M34. M35–M49 are the phase 2 scope the student committed to on
-2026-12-13. M50 and M51 were promoted from C8 and C9 after session 13.
+2026-12-13. M50 and M51 were promoted from C8 and C9 after session 13. M52 was added after
+the session 14 review, because the working app did not look professional.
 
 ### Foundations
 - [x] M32 Configuration file `config.json` for paths and settings (was S3)
@@ -122,9 +126,15 @@ The brief requires M1–M34. M35–M49 are the phase 2 scope the student committ
 - [x] M24 Three charts: top items bar chart, monthly baskets line chart, basket size histogram
 - [x] M23 Command-line menu: load/refresh, view records, run queries, filter, CRUD,
       statistics, run algorithm, export, charts (kept alongside Streamlit)
-- [ ] M44 Streamlit app: every CLI feature, plus tables with no row cap, paging and sorting
+- [x] M44 Streamlit app: every CLI feature, plus tables with no row cap, paging and sorting
       by any column (text A to Z, numbers and dates up or down), combined filters (M42),
       CSV download of any result, charts, CRUD forms, graph explorer (M39, M40, M41)
+- [ ] M52 Professional UI and UX for the Streamlit app: an overview dashboard as the home
+      page, grouped navigation with icons, a theme matching the chart colours, views laid
+      out on the page (tabs) instead of hidden behind drop-downs, formatted table columns
+      (thousands, percentages, DD-MM-YYYY dates), compact table controls, tidy forms.
+      Streamlit features only, no new packages, within CLAUDE.md's rules; built with the
+      project skill `.claude/skills/developing-with-streamlit`
 
 ### Users and datasets
 - [ ] M45 Sign up and log in with Amazon Cognito through Streamlit `st.login()` (OIDC);
@@ -150,7 +160,7 @@ The brief requires M1–M34. M35–M49 are the phase 2 scope the student committ
 - [x] M26 Export filtered data to CSV
 - [x] M27 Unit tests (`unittest`)
 - [x] M28 README with installation and run instructions (Docker done in session 11;
-      update for Streamlit in session 14)
+      Streamlit added in session 14)
 
 ### Deliverables
 - [ ] M29 Screenshots of the system running (Streamlit app and CLI)
@@ -177,7 +187,8 @@ Only if all Musts and Shoulds are finished and tested.
 - [ ] C4 Code coverage report with the `coverage` module
 - [ ] C5 Timing comparison: graph lookup vs SQL query for related items
 - [ ] C7 List item names, or suggest close matches for an unknown item, so users need
-      not know exact names (found in session 9: "bread" is not an item, "brown bread" is)
+      not know exact names (found in session 9: "bread" is not an item, "brown bread" is).
+      The web app already picks items from a list (part of M44's forms); the CLI does not
 
 C6 became M41, C8 became M50 and C9 became M51.
 
