@@ -39,7 +39,7 @@ class PostgresTestCase(unittest.TestCase):
         user_id = AccountService(self.connection).get_or_create_user(
             cognito_sub, "test@warwick.ac.uk"
         )
-        return DatasetManager(self.connection).create_dataset(user_id, "Test data", "sample")
+        return DatasetManager(self.database).create_dataset(user_id, "Test data", "sample")
 
     def count(self, query, params=()):
         """Return the single number a COUNT query gives."""

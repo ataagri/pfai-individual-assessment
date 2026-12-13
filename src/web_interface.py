@@ -9,6 +9,8 @@ import psycopg
 import streamlit as st
 
 from src.basket_analytics import MONTH_NAMES, SEGMENT_NAMES, SEGMENT_RULES, WEEKDAY_NAMES
+from src.data_loader import DataLoader
+from src.dataset_manager import MAX_DATASETS, SAMPLE_DATASET_NAME
 from src.user_interface import LARGEST_ID, LARGEST_QUANTITY, LARGEST_YEAR, UserInterface
 from src.visualisation_service import (
     BASKET_SIZES_FILE,
@@ -37,10 +39,12 @@ LIFT_PAIR_LABELS = ("First item", "Second item", "Shared baskets", "Lift")
 RELATED_LABELS = ("Item", "Shared baskets", "Share of baskets with the item %", "Lift")
 STEP_LABELS = ("Item", "Steps", "Reached from")
 CONNECTED_LABELS = ("Item", "Linked items", "Shared baskets")
+DATASET_LABELS = ("Name", "Source", "Created")
+SOURCE_NAMES = {"sample": "Copy of the sample", "upload": "Uploaded CSV"}
 
 # How table columns are shown (M52). Only the display changes: sorting and the CSV
 # download keep the plain values. Columns not listed are formatted by their type.
-DATE_FORMATS = {"Date": "DD-MM-YYYY", "Month": "MMM YYYY"}
+DATE_FORMATS = {"Date": "DD-MM-YYYY", "Month": "MMM YYYY", "Created": "DD-MM-YYYY"}
 PERCENT_FORMAT = "%.2f%%"
 NUMBER_FORMATS = {
     # Ids are names, not amounts: member 1808, not 1,808.
@@ -66,7 +70,7 @@ FALLING = "Falling most"
 
 # Pages: the URL path of each page that other code refers to.
 HOME_PAGE = "overview"
-DATASET_PAGE = "dataset"
+DATASETS_PAGE = "datasets"
 
 # Keys of the tab groups in st.session_state; the tests use them to open a tab.
 ITEMS_TABS = "items_tabs"
@@ -75,10 +79,22 @@ ACTIVITY_TABS = "activity_tabs"
 GRAPH_TABS = "graph_tabs"
 CHARTS_TABS = "charts_tabs"
 BASKETS_TABS = "baskets_tabs"
+DATASETS_TABS = "datasets_tabs"
 
 # Other keys in st.session_state, which keeps values between the reruns of one session.
 RECORDS_KEY = "records_result"
 MESSAGE_KEY = "message"
+# The dataset chosen in the sidebar, and the objects built for it (M53).
+DATASET_KEY = "dataset_id"
+SERVICES_KEY = "dataset_services"
+# A dataset to switch to on the next run. DATASET_KEY belongs to the sidebar widget, and
+# Streamlit refuses a change to a widget's value after the widget is drawn.
+NEXT_DATASET_KEY = "next_dataset_id"
+
+# The one-time choice after the first login (M46), and the same choice on the Datasets page.
+WELCOME_CHOICES = ("Start with the sample dataset", "Start with your own dataset")
+ADD_CHOICES = ("Copy of the sample dataset", "Upload your own CSV file")
+MAX_NAME_LENGTH = 60
 
 # The date picker allows only ten years either side of today unless told otherwise,
 # which would hide the 2014 and 2015 data.
@@ -108,29 +124,45 @@ class WebInterface:
 
     Streamlit runs the whole script again after every click, so nothing is kept in
     this object between clicks; values that must survive go in st.session_state.
+
+    The user only ever reaches their own datasets: the sidebar offers only the
+    datasets DatasetManager lists for their user_id, and any other value is replaced
+    by their oldest dataset (M48).
     """
 
-    def __init__(self, services, top_n):
-        """Keep the objects the pages call.
+    def __init__(self, user, make_services, top_n):
+        """Keep the logged-in user's objects; the dataset's objects are made in run().
 
         Args:
-            services: dict from main.build_services(), with keys "loader", "cleaner",
-                "database", "repository", "analytics" and "visualiser".
+            user: dict from streamlit_app.build_user(), with keys "user_id", "email",
+                "can_log_out", "database", "accounts", "datasets", "loader" (the
+                sample CSV) and "cleaner".
+            make_services: function that takes a dataset_id and returns the objects
+                for that dataset, as main.build_services() does.
             top_n: how many rows the ranked lists show at first, from config.json.
         """
-        self.loader = services["loader"]
-        self.cleaner = services["cleaner"]
-        self.database = services["database"]
-        self.repository = services["repository"]
-        self.analytics = services["analytics"]
-        self.visualiser = services["visualiser"]
+        self.user_id = user["user_id"]
+        self.email = user["email"]
+        self.can_log_out = user["can_log_out"]
+        self.database = user["database"]
+        self.accounts = user["accounts"]
+        self.datasets = user["datasets"]
+        self.loader = user["loader"]
+        self.cleaner = user["cleaner"]
+        self.make_services = make_services
         self.top_n = top_n
+        # Set by choose_dataset(); None while the user has no dataset.
+        self.dataset = None
+        self.repository = None
+        self.analytics = None
+        self.visualiser = None
 
     # ----- Navigation -----
 
     def run(self, start_page=HOME_PAGE):
         """Draw the navigation and the chosen page; report a refused value instead of crashing.
 
+        A user who has not yet chosen how to start sees only the welcome page (M46).
         Every class raises ValueError for a value it refuses, so this one handler
         covers all pages, as UserInterface.run_action does for the menu.
 
@@ -138,6 +170,11 @@ class WebInterface:
             start_page: URL path of the page shown when the app opens. The tests pass
                 other pages, because AppTest cannot click a link in the navigation.
         """
+        self.show_account()
+        if self.accounts.needs_onboarding(self.user_id):
+            self.welcome_page()
+            return
+        self.choose_dataset()
         page = st.navigation(self.pages(start_page))
         st.title(page.title, icon=page.icon, anchor=False)
         self.show_message()
@@ -150,15 +187,15 @@ class WebInterface:
     def pages(self, start_page):
         """Return the navigation menu as {section: [st.Page, ...]}, grouped by task.
 
-        A dataset without baskets has nothing to analyse, so it gets only the Dataset
-        page, where the data is loaded.
+        With no dataset, or one without baskets, there is nothing to analyse, so only
+        the Datasets page is offered.
         """
-        dataset = self.make_page(
-            self.dataset_page, "Dataset", ":material/database:", DATASET_PAGE, start_page,
-            "Load the sample data into your dataset and see what it holds.",
+        datasets = self.make_page(
+            self.datasets_page, "Datasets", ":material/database:", DATASETS_PAGE,
+            start_page, "See what your dataset holds; add, switch or delete datasets.",
         )
-        if self.repository.get_totals()["baskets"] == 0:
-            return {"": [dataset]}
+        if self.dataset is None or self.repository.get_totals()["baskets"] == 0:
+            return {"": [datasets]}
         overview = self.make_page(
             self.overview_page, "Overview", ":material/dashboard:", HOME_PAGE, start_page,
             "Key figures, the main charts and the strongest patterns at a glance.",
@@ -195,8 +232,59 @@ class WebInterface:
             "": [overview],
             "Explore": [records, charts],
             "Analyse": [items, members, activity, graph],
-            "Manage": [baskets, dataset],
+            "Manage": [baskets, datasets],
         }
+
+    def show_account(self):
+        """Show who is logged in, and a log-out button when there is a real login."""
+        with st.sidebar:
+            st.caption(f"Logged in as {self.email}")
+            if self.can_log_out and st.button("Log out", icon=":material/logout:"):
+                logger.info("User %s logged out", self.user_id)
+                st.logout()
+
+    def choose_dataset(self):
+        """Show the user's datasets in the sidebar and open the one chosen (M53).
+
+        The options come only from the user's own datasets, so a dataset_id from
+        another account can never be chosen. A dataset that was just deleted falls back
+        to the user's oldest dataset.
+        """
+        datasets = self.datasets.list_datasets(self.user_id)
+        if not datasets:
+            self.dataset = None
+            return
+        by_id = {dataset[0]: dataset for dataset in datasets}
+        names = {dataset_id: dataset[1] for dataset_id, dataset in by_id.items()}
+        requested = st.session_state.pop(NEXT_DATASET_KEY, None)
+        if requested in by_id:
+            st.session_state[DATASET_KEY] = requested
+        if st.session_state.get(DATASET_KEY) not in by_id:
+            st.session_state[DATASET_KEY] = datasets[0][0]
+        dataset_id = st.sidebar.selectbox("Dataset", list(by_id), format_func=names.get,
+                                          key=DATASET_KEY)
+        self.use_dataset(by_id[dataset_id])
+
+    def use_dataset(self, dataset):
+        """Point the pages at one dataset, building its objects only when it changes.
+
+        The objects are kept in st.session_state, because building the item graph on
+        every click would be slow.
+
+        Args:
+            dataset: a (dataset_id, name, source, created_at) row from list_datasets().
+        """
+        self.dataset = dataset
+        services = st.session_state.get(SERVICES_KEY)
+        if services is None or services["repository"].dataset_id != dataset[0]:
+            services = self.make_services(dataset[0])
+            st.session_state[SERVICES_KEY] = services
+            # A stored search belongs to the dataset it was run on.
+            st.session_state.pop(RECORDS_KEY, None)
+            logger.info("User %s opened dataset %s", self.user_id, dataset[0])
+        self.repository = services["repository"]
+        self.analytics = services["analytics"]
+        self.visualiser = services["visualiser"]
 
     @staticmethod
     def make_page(method, title, icon, url_path, start_page, summary):
@@ -994,14 +1082,43 @@ class WebInterface:
         else:
             st.warning(f"Basket {basket_id} was not found.", icon=":material/warning:")
 
-    # ----- Dataset page -----
 
-    def dataset_page(self):
-        """Show what the dataset holds and let the user load the sample data."""
+    # ----- Welcome page (M46) -----
+
+    def welcome_page(self):
+        """Ask a new user, once, whether to start with the sample data or their own file."""
+        # No st.navigation on this page, so it names the browser tab itself.
+        st.set_page_config(page_title="Welcome")
+        st.title("Welcome", icon=":material/waving_hand:", anchor=False)
+        st.markdown("Choose the data to start with. You can add more datasets later, up to "
+                    f"{MAX_DATASETS}, and switch between them in the sidebar.")
+        self.add_dataset_form("How do you want to start?", WELCOME_CHOICES)
+
+    # ----- Datasets page (M47, M53) -----
+
+    def datasets_page(self):
+        """Show the open dataset, the user's datasets, and the form to add one."""
+        if self.dataset is None:
+            st.info("You have no datasets. Add one to start.", icon=":material/info:")
+            self.show_add_dataset()
+            return
+        self.show_views({
+            "This dataset": self.show_this_dataset,
+            "Your datasets": self.show_your_datasets,
+            "Add a dataset": self.show_add_dataset,
+        }, DATASETS_TABS)
+
+    def show_this_dataset(self):
+        """Show what the open dataset holds; a sample copy can be reloaded from the CSV."""
+        _dataset_id, name, source, created_at = self.dataset
+        st.caption(f"{name}: {SOURCE_NAMES[source].lower()}, created {created_at:%d-%m-%Y}.")
         totals = self.analytics.get_totals()
-        if totals["baskets"] == 0:
+        if totals["baskets"] == 0 and source == "sample":
             st.info("This dataset is empty. Load the sample data to start.",
                     icon=":material/info:")
+        elif totals["baskets"] == 0:
+            st.info("This dataset has no baskets left. Delete it on the Your datasets tab, "
+                    "or add another.", icon=":material/info:")
         else:
             self.show_metrics({
                 "Purchases (CSV rows)": f"{totals['purchases']:,}",
@@ -1012,13 +1129,17 @@ class WebInterface:
             })
             st.caption("Basket lines are the item rows in baskets, with repeated purchases "
                        "of an item on the same day merged into one line with a quantity.")
+        if source == "sample":
+            self.show_reload(totals["baskets"])
 
+    def show_reload(self, basket_count):
+        """Offer to load the coursework CSV into this sample copy, replacing its data."""
         with st.container(border=True):
             st.subheader("Load the sample data", anchor=False)
             st.caption("The coursework CSV is checked and cleaned, then stored as this "
                        "dataset.")
             confirmed = True
-            if totals["baskets"] > 0:
+            if basket_count > 0:
                 st.warning("Reloading replaces this dataset with the CSV file. Baskets "
                            "added, changed or deleted here will be lost.",
                            icon=":material/warning:")
@@ -1027,8 +1148,154 @@ class WebInterface:
                          icon=":material/upload_file:"):
                 self.load_data()
 
+    def show_your_datasets(self):
+        """List the user's datasets and let them delete one, after a confirmation."""
+        datasets = self.datasets.list_datasets(self.user_id)
+        rows = [(name, SOURCE_NAMES[source], created_at.date())
+                for _dataset_id, name, source, created_at in datasets]
+        self.show_frame(self.make_frame(rows, DATASET_LABELS),
+                        "Your datasets, with where each came from and when it was created")
+        st.caption(f"{len(datasets)} of the {MAX_DATASETS} datasets you can keep. "
+                   "Switch between them in the sidebar.")
+        names = {dataset[0]: dataset[1] for dataset in datasets}
+        with st.form("delete_dataset"):
+            dataset_id = st.selectbox("Dataset to delete", list(names), format_func=names.get,
+                                      width=ITEM_WIDTH)
+            confirmed = st.checkbox("Yes, delete this dataset and all its baskets")
+            submitted = st.form_submit_button("Delete dataset", icon=":material/delete:")
+        if not submitted:
+            return
+        if not confirmed:
+            st.warning("Tick the box to confirm the delete.", icon=":material/warning:")
+        elif self.datasets.delete_dataset(self.user_id, dataset_id):
+            self.datasets_changed(f"Deleted the dataset {names[dataset_id]}.")
+        else:
+            st.warning("That dataset was not found.", icon=":material/warning:")
+
+    def show_add_dataset(self):
+        """Show the form to add a dataset, or a warning when the user is at the limit."""
+        if self.datasets.count_datasets(self.user_id) >= MAX_DATASETS:
+            st.warning(f"You have {MAX_DATASETS} datasets, the most you can keep. Delete one "
+                       "on the Your datasets tab before adding another.",
+                       icon=":material/warning:")
+            return
+        self.add_dataset_form("New dataset from", ADD_CHOICES)
+
+    def add_dataset_form(self, label, choices):
+        """Ask for the sample or an uploaded CSV, and a name; create the dataset.
+
+        Not an st.form: the file box appears only when the upload is chosen, and a
+        form would show it only after being submitted.
+
+        Args:
+            label: the question above the two choices.
+            choices: (sample label, upload label), WELCOME_CHOICES or ADD_CHOICES.
+        """
+        sample_choice, upload_choice = choices
+        upload = None
+        with st.container(border=True):
+            choice = st.segmented_control(label, choices, default=sample_choice,
+                                          required=True)
+            if choice == upload_choice:
+                upload = st.file_uploader(
+                    "CSV file", type="csv",
+                    help="Columns Member_number, Date (DD-MM-YYYY) and itemDescription, "
+                         "like the coursework file. Other columns are ignored.",
+                )
+                default_name = ""
+            else:
+                st.caption("Your own copy of the coursework data: add, change and delete "
+                           "baskets freely, nobody else sees them.")
+                default_name = SAMPLE_DATASET_NAME
+            name = st.text_input("Dataset name", value=default_name,
+                                 max_chars=MAX_NAME_LENGTH, width=ITEM_WIDTH,
+                                 placeholder="For example: Store A, 2016")
+            clicked = st.button("Create dataset", type="primary", icon=":material/add:")
+        if not clicked:
+            return
+        if not name:
+            st.warning("Give the dataset a name.", icon=":material/warning:")
+        elif choice == upload_choice and upload is None:
+            st.warning("Choose a CSV file to upload.", icon=":material/warning:")
+        else:
+            self.create_dataset(name, upload)
+
+    def create_dataset(self, name, upload):
+        """Check, clean and store the sample CSV or an upload as a new dataset; open it.
+
+        The uploaded file is read from memory and not kept. A refused file is
+        explained and no dataset is created.
+
+        Args:
+            name: the dataset's name.
+            upload: the uploaded file, or None for a copy of the sample CSV.
+        """
+        source = "sample" if upload is None else "upload"
+        logger.info("Web: user %s creates a dataset from %s", self.user_id, source)
+        try:
+            report, cleaned = self.prepare_data(upload)
+        except FileNotFoundError:
+            st.error("The sample file was not found. Check 'raw_csv' in config.json.",
+                     icon=":material/error:")
+            return
+        except ValueError as error:
+            st.error(f"The file was not added: {error}", icon=":material/error:")
+            return
+        try:
+            dataset_id, counts = self.datasets.add_dataset(self.user_id, name, source, cleaned)
+        except ValueError as error:
+            st.error(f"Not added: {error}", icon=":material/error:")
+            return
+        except psycopg.IntegrityError:
+            st.error("The data could not be stored, so no dataset was added.",
+                     icon=":material/error:")
+            return
+        st.session_state[NEXT_DATASET_KEY] = dataset_id
+        self.datasets_changed(f"Created {name}. {self.load_message(report, counts)}")
+
+    def prepare_data(self, upload):
+        """Load and clean the sample CSV, or an uploaded file.
+
+        Args:
+            upload: the uploaded file, or None for the sample CSV.
+
+        Returns:
+            tuple: (quality report, cleaned DataFrame).
+
+        Raises:
+            FileNotFoundError: if the sample CSV is missing.
+            ValueError: if the file is not a usable basket CSV; the message says why.
+        """
+        loader = self.loader if upload is None else DataLoader(upload)
+        with st.spinner("Checking and cleaning the data..."):
+            raw_data = loader.load()
+            report = self.cleaner.check_quality(raw_data)
+            cleaned = self.cleaner.clean(raw_data)
+        return report, cleaned
+
+    @staticmethod
+    def load_message(report, counts):
+        """Return the message that says what was loaded and what cleaning changed."""
+        return (
+            f"Loaded {report['rows']:,} rows: {counts['members']:,} members, "
+            f"{counts['items']:,} items, {counts['baskets']:,} baskets. Before cleaning: "
+            f"{report['duplicate_rows']:,} repeated rows (kept as quantity), "
+            f"{report['inconsistent_item_names']:,} item names standardised, "
+            f"{report['missing_value_rows']:,} rows with missing values, "
+            f"{report['invalid_dates']:,} invalid dates."
+        )
+
+    def datasets_changed(self, message):
+        """Redraw the app after a dataset was added or deleted, keeping the message.
+
+        choose_dataset() then lists the datasets again, opening the new one or, after a
+        delete, falling back to the oldest.
+        """
+        st.session_state[MESSAGE_KEY] = message
+        st.rerun()
+
     def load_data(self):
-        """Load, check, clean, save and store the sample CSV, as the CLI does.
+        """Load, check, clean, save and store the sample CSV in this dataset, as the CLI does.
 
         A missing or broken CSV is reported and the dataset keeps its old data,
         because insert_cleaned_data runs only after every earlier step succeeded.
@@ -1049,11 +1316,4 @@ class WebInterface:
             st.error("The data could not be stored, so the dataset was not changed.",
                      icon=":material/error:")
             return
-        self.data_changed(
-            f"Loaded {report['rows']:,} rows: {counts['members']:,} members, "
-            f"{counts['items']:,} items, {counts['baskets']:,} baskets. Before cleaning: "
-            f"{report['duplicate_rows']:,} repeated rows (kept as quantity), "
-            f"{report['inconsistent_item_names']:,} item names standardised, "
-            f"{report['missing_value_rows']:,} rows with missing values, "
-            f"{report['invalid_dates']:,} invalid dates."
-        )
+        self.data_changed(self.load_message(report, counts))

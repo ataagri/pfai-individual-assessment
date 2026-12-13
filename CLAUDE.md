@@ -8,8 +8,8 @@ the supermarket basket dataset. The full brief is in `course_materials/`.
 PostgreSQL, Docker, a Streamlit app alongside the CLI, Cognito sign-up and login, per-user
 datasets, deployment to Amazon Lightsail. Sections below marked *phase 2 target* describe
 where the code is going, not where it is. Since session 11 (2026-12-13) the database is
-PostgreSQL, run with Docker; since session 14 the Streamlit app runs alongside the CLI, on
-the same local user as the CLI until login arrives in session 15.
+PostgreSQL, run with Docker; since session 14 the Streamlit app runs alongside the CLI; since
+session 15 it has the Cognito login, onboarding, uploads and up to 5 datasets per user.
 
 ## The three rules that matter most
 
@@ -56,10 +56,8 @@ the same local user as the CLI until login arrives in session 15.
   typed name is compared as `item_name = lower(%s)` (stored names are already lower case);
   this replaces SQLite's `COLLATE NOCASE`, changes how the value is compared, not the SQL
   text, and still uses the `UNIQUE (dataset_id, item_name)` index.
-- **Sign-up email domain**: the one other exception. The Cognito pre sign-up Lambda checks
-  that the address ends in an allowed Warwick domain, listed in a fixed tuple. Cognito then
-  verifies the address with a code, which proves the user owns it. The app itself never
-  checks emails; it identifies a user by Cognito's `sub`.
+- **Emails**: the app never checks or changes an email; it identifies a user by
+  Cognito's `sub`. Anyone may sign up; Cognito verifies the address with a code.
 - f-strings are fine **only** for messages printed to the user and for log messages.
 
 ## Dataset facts (checked 2026-12-11)
@@ -103,8 +101,9 @@ Dockerfile                 one image for the app, the CLI and the tests
 docker-compose.yml         services app and db for local runs and tests
 db/init/                   SQL run once when the db volume is new: creates the test database
 .streamlit/config.toml     Streamlit settings, no secrets (headless, no usage statistics)
-.streamlit/secrets.toml    Cognito client settings; gitignored, never committed (phase 2)
-deploy/                    pre sign-up Lambda and Lightsail deployment notes (phase 2)
+.streamlit/secrets.toml    Cognito client settings; gitignored, never committed
+.streamlit/secrets.toml.example  the same keys with placeholders, committed
+deploy/                    deployment notes (README.md): Cognito user pool, Lightsail
 src/                       one class per module (see table below)
 tests/                     unittest tests, test_<module>.py; postgres_test_case.py base class
 data/raw/                  original CSV, never edited
@@ -134,12 +133,13 @@ course_materials/          brief, rubric, lecture slides, read-only
 | `config_loader.py` | `load_config()` (function) | Read `config.json`, check required keys exist |
 | `activity_logger.py` | `ActivityLogger` | Set up `logging` to `outputs/logs/activity.log` |
 | `user_interface.py` | `UserInterface` | Command-line menu, input validation |
-| `dataset_manager.py` | `DatasetManager` | Create and list a user's datasets; *session 15:* from the sample or an upload |
-| `account_service.py` | `AccountService` | Find or create the user row from Cognito's `sub` (or the local user); *session 15:* record onboarding |
-| `web_interface.py` | `WebInterface` | Streamlit pages, filters, paging, sorting, forms, CSV and PNG downloads |
+| `dataset_manager.py` | `DatasetManager` | Create (at most 5 per user; the first completes onboarding), fill, list and delete a user's datasets |
+| `account_service.py` | `AccountService` | Find or create the user row from Cognito's `sub` (or the local user); say whether onboarding is still needed |
+| `web_interface.py` | `WebInterface` | Streamlit pages, welcome page, dataset switcher, filters, paging, sorting, forms, uploads, CSV and PNG downloads |
 
 `main.py` and `streamlit_app.py` create these objects and pass them into each other
-(composition). Both front ends call the same repository and analytics classes; neither
+(composition). `streamlit_app.py` builds one set per logged-in user (`build_user`) and
+gives `WebInterface` a function that builds one set per dataset (`main.build_services`). Both front ends call the same repository and analytics classes; neither
 contains SQL or analysis code. Change this table if the design changes, so it always matches
 the code.
 
@@ -183,7 +183,11 @@ by the planner's choice (one 16 kB page); its UNIQUE index is usable.
   user also checks the basket's `dataset_id`, so a guessed id from another user's dataset
   matches nothing. `basket_items` has no `dataset_id` of its own; reach it through `baskets`.
 - `onboarded_at` is `NULL` until the user makes the one-time sample-or-upload choice
-  (M46). The choice is shown only while it is `NULL`.
+  (M46). The choice is shown only while it is `NULL`. `DatasetManager.create_dataset`
+  sets it in the transaction that creates the user's first dataset.
+- At most 5 datasets per user (M53), checked in `create_dataset` after locking the
+  user's row with `SELECT ... FOR UPDATE`, so two requests cannot both pass the count.
+  `add_dataset` creates and fills a dataset in one transaction.
 - Dates are real `DATE` values; psycopg converts to and from `datetime.date`. Format a
   date with `.isoformat()` before a format spec: `f"{day:<11}"` is read as `strftime`.
 - Foreign keys are always enforced in PostgreSQL; no `PRAGMA` is needed.
@@ -266,13 +270,16 @@ insights, "common item combinations" and "customers who bought this also bought"
 - **Isolation (M48)**: every repository query has a test that puts data in two users'
   datasets and checks that one user's call never returns or changes the other's rows.
 - **Web pages** are tested with Streamlit's own `streamlit.testing.v1.AppTest` (part of
-  Streamlit, no extra package): `AppTest.from_function(web_app, args=(services, page))`
-  runs `WebInterface` on services built on the test connection, so pages are driven with
+  Streamlit, no extra package): `AppTest.from_function(web_app, args=(user,
+  make_services, page))` runs `WebInterface` for a user built on the test connection, so pages are driven with
   real queries inside the rolled-back transaction. AppTest cannot click a navigation link
   to a function page, so a test opens a page by passing its URL path as `start_page`, and
   opens a tab by setting the tab group's key (`ITEMS_TABS` and so on) in
   `app.session_state`. The table helpers (`sort_table`, `page_rows`, `csv_bytes`,
-  `column_config`) are static and tested without Streamlit. `AppTest` itself logs one
+  `column_config`) are static and tested without Streamlit. The login gate is tested by
+  seeding `app.secrets["auth"]` and `app.user`; no Cognito is contacted. A forged widget
+  value (another user's `dataset_id`) must be put in `app.session_state` before the
+  first run, because AppTest itself refuses a value the widget does not offer. `AppTest` itself logs one
   "missing ScriptRunContext" warning per test from its constructor; it is harmless.
 - Run all tests inside Docker (this sets `TEST_DATABASE_URL`):
   ```bash
@@ -294,18 +301,25 @@ chosen for sorting goes only to pandas, never to SQL; items are chosen from
 `BasketRepository.get_item_names()`, so they cannot be misspelt.
 
 Since session 14b (M52): the pages are `WebInterface` methods passed to `st.navigation`,
-grouped Overview / Explore / Analyse / Manage; an empty dataset is offered only the Dataset
-page. A page's views are tabs created with `on_change="rerun"`, and only the open tab runs
+grouped Overview / Explore / Analyse / Manage; no dataset, or an empty one, is offered only
+the Datasets page. A page's views are tabs created with `on_change="rerun"`, and only the open tab runs
 (`tab.open`). Each run shows at most one `show_table`, because its widgets have no keys and
 two identical toolbars would clash. Colours live in `.streamlit/config.toml`, never in CSS;
 `primaryColor` equals `BAR_COLOUR` in `visualisation_service.py`, so change both together.
 
+Since session 15: a new user sees only the welcome page until their first dataset exists.
+The sidebar's **Dataset** box (key `DATASET_KEY`) offers only the user's own datasets; a
+dataset's objects are rebuilt, and the stored search dropped, when it changes. To open a
+dataset from code, set `NEXT_DATASET_KEY` and rerun: a widget's own key cannot be changed
+after the widget is drawn.
+
 ## Users, datasets and deployment (phase 2 target)
 
-- **Login**: Streamlit `st.login()` against an Amazon Cognito user pool (OIDC). Cognito's
-  hosted pages do sign-up, email verification, login and password reset; the app never
-  handles passwords. A pre sign-up Lambda allows only `@warwick.ac.uk` and
-  `@live.warwick.ac.uk`. Warwick's own SSO is out of scope (W7).
+- **Login** (code done in session 15): Streamlit `st.login()` against an Amazon Cognito
+  user pool (OIDC), turned on by an `[auth]` section in `.streamlit/secrets.toml`.
+  Cognito's hosted pages do sign-up, email verification, login and password reset; the
+  app never handles passwords. Anyone with an email address can sign up (decided
+  2026-12-13; the Warwick-only rule was dropped). Warwick's own SSO is out of scope (W7).
 - **Onboarding (M46)**: right after the first login, and only then, the user picks "Start
   with the sample dataset" (their own copy of the coursework CSV, so CRUD never touches
   anyone else's data) or "Start with your own dataset" (upload). The choice is shown while
@@ -313,7 +327,9 @@ two identical toolbars would clash. Colours live in `.streamlit/config.toml`, ne
 - **Uploads**: the CSV must have the three coursework columns; `DataLoader` checks it,
   `DataCleaner` cleans it, then it is inserted as a new dataset. The file itself is not kept.
 - **Local mode**: the CLI, the tests and a marker running Docker locally use one local user
-  and need no Cognito settings.
+  and need no Cognito settings. The web app runs as the local user only when
+  `ALLOW_LOCAL_USER=1` (set in `docker-compose.yml`); with neither that nor `[auth]` it
+  refuses to start, so a deployment that lost its login never shares one user.
 - **Deployment**: Lightsail container service, Micro power, **one node** (Streamlit keeps
   each session in one process), plus a Lightsail managed PostgreSQL database. HTTPS comes
   from the container service. Deploy only to the student's separate AWS account for this

@@ -42,12 +42,23 @@ Both start the PostgreSQL database (service `db`) if it is not running and wait 
 accepts connections. They can run at the same time.
 
 On the first run the database is empty. The menu loads the dataset straight away; the web
-app shows a **Load the sample data** button on its Dataset page. Either way the program reads
-`data/raw/Supermarket_dataset_PAI.csv`, checks its quality, saves the cleaned data and fills
-the database, which takes about two seconds. Later runs open the existing data, including
-any baskets changed in either front end.
+app shows a **Welcome** page that asks, once, whether to start with the sample dataset or
+your own CSV file. Either way the program reads the file, checks its quality, cleans it and
+fills the database, which takes about two seconds for the coursework CSV
+(`data/raw/Supermarket_dataset_PAI.csv`). Later runs open the existing data, including any
+baskets changed in either front end.
 
-Both front ends work on the same local user's dataset; there is no login yet.
+Run locally, there is no login: both front ends work as one local user, because
+`docker-compose.yml` sets `ALLOW_LOCAL_USER=1`. The menu always uses that user's oldest
+dataset; the web app can switch between all of them.
+
+### Logging in with Cognito
+
+With a `.streamlit/secrets.toml` that has an `[auth]` section, the web app asks everyone to
+log in first. Copy `.streamlit/secrets.toml.example` and fill in the user pool's values
+(`deploy/README.md` lists the user pool settings). Cognito's own pages handle sign-up, the
+email code, login and password reset; anyone with an email address can sign up. `secrets.toml` holds secrets and is never committed. Without it,
+and without `ALLOW_LOCAL_USER=1`, the web app refuses to start.
 
 To stop the database, run `docker compose down`. The data is kept in the Docker volume
 `db_data`; `docker compose down -v` deletes it, and the next run loads the CSV again.
@@ -55,7 +66,8 @@ To stop the database, run `docker compose down`. The data is kept in the Docker 
 ## Using the web app
 
 The app opens on the **Overview**. Choose another page in the sidebar; pages with several
-views show them as tabs. While the dataset is empty, only the **Dataset** page is offered.
+views show them as tabs. The **Dataset** box in the sidebar switches between your datasets.
+While the open dataset is empty, only the **Datasets** page is offered.
 
 | Section | Page | What it does |
 |---|---|---|
@@ -67,7 +79,7 @@ views show them as tabs. While the dataset is empty, only the **Dataset** page i
 | Analyse | Activity | Baskets per month, average baskets by weekday and month, basket sizes |
 | Analyse | Item graph | Item pairs and "also bought", ranked by shared baskets or by lift; items within N steps; the most connected items |
 | Manage | Baskets | Find a basket by its id and add or remove an item, change its date or a quantity, or delete it; add a new basket |
-| Manage | Dataset | Totals, and reloading the sample data (asks for a tick first, because it discards changed baskets) |
+| Manage | Datasets | The open dataset's totals, and reloading a sample copy (asks for a tick first, because it discards changed baskets); the list of your datasets and deleting one (asks for a tick); adding a dataset from the sample or a CSV upload |
 
 Every result is a table without a row limit. **Sort by** sorts the whole result by any
 column, ascending or descending; **Rows per page** and the page buttons step through it;
@@ -76,6 +88,12 @@ saves only the rows on screen.) Tables show dates as DD-MM-YYYY, counts with tho
 separators and percentages with a % sign; the CSV keeps the plain values. Items are chosen
 from a list of the dataset's items, and dates with a date picker, so nothing has to be
 typed exactly.
+
+Each user keeps at most 5 datasets, counting the sample copy. An uploaded CSV needs the
+columns `Member_number` (whole numbers), `Date` (DD-MM-YYYY) and `itemDescription`, like the
+coursework file; other columns are ignored, and files over 5 MB are refused. It is checked
+and cleaned like the coursework file, and a file that cannot be used is refused with the
+reason. The uploaded file itself is not kept.
 
 ## Using the menu
 
@@ -158,6 +176,8 @@ start empty and never change the application's data. Run outside Docker, without
 | `main.py` | Entry point of the menu: creates the objects and starts it |
 | `streamlit_app.py` | Entry point of the web app: one database connection per browser session |
 | `.streamlit/config.toml` | Streamlit settings (no secrets) |
+| `.streamlit/secrets.toml.example` | The Cognito login settings to copy into `secrets.toml` (placeholders only) |
+| `deploy/` | Deployment notes: Cognito user pool settings, Lightsail |
 | `Dockerfile`, `docker-compose.yml` | The application image, and the `app` and `db` services |
 | `db/init/` | SQL run once when the database volume is created (makes the test database) |
 | `src/` | Application classes, one per module |
@@ -173,6 +193,7 @@ start empty and never change the application's data. Run outside Docker, without
 |---|---|
 | `Cannot start: config.json was not found` | Run the program from the project folder |
 | `Cannot connect to the Docker daemon` | Start Docker Desktop and try again |
+| `Cannot start: no login is configured` | Run with `docker compose up --build` (sets `ALLOW_LOCAL_USER=1`), or add `.streamlit/secrets.toml` |
 | `Bind for 127.0.0.1:5432 failed: port is already allocated` | Another PostgreSQL uses port 5432. Stop it, or change the first `5432` under `ports` in `docker-compose.yml` |
 | `Bind for 127.0.0.1:8501 failed: port is already allocated` | Another Streamlit app uses port 8501. Stop it, or change the first `8501` under `ports` in `docker-compose.yml` and open that port instead |
 | Web app: `The connection to the database was lost` | The database restarted. Reload the browser page |

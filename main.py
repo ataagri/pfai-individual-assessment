@@ -15,7 +15,7 @@ from src.config_loader import load_config
 from src.data_cleaner import DataCleaner
 from src.data_loader import DataLoader
 from src.database_manager import DatabaseManager
-from src.dataset_manager import DatasetManager
+from src.dataset_manager import SAMPLE_DATASET_NAME, DatasetManager
 from src.item_graph import ItemGraph
 from src.report_exporter import ReportExporter
 from src.user_interface import UserInterface
@@ -24,25 +24,23 @@ from src.visualisation_service import VisualisationService
 # The one fixed path: every other path is read from this file. Run from the project root.
 CONFIG_PATH = "config.json"
 
-SAMPLE_DATASET_NAME = "Sample dataset"
-
 logger = logging.getLogger(__name__)
 
 
-def find_local_dataset(connection):
+def find_local_dataset(database):
     """Return the local user's dataset, creating the user and an empty dataset on the first run.
 
     The command-line app has no login, so it always works on the local user's first
     dataset. The menu fills an empty dataset from the CSV when it starts.
 
     Args:
-        connection: an open psycopg connection with the tables already created.
+        database: a connected DatabaseManager with the tables already created.
 
     Returns:
         int: the dataset_id.
     """
-    user_id = AccountService(connection).get_local_user()
-    datasets = DatasetManager(connection)
+    user_id = AccountService(database.connection).get_local_user()
+    datasets = DatasetManager(database)
     existing = datasets.list_datasets(user_id)
     if existing:
         return existing[0][0]
@@ -116,7 +114,7 @@ def main():
     # finally closes the database and log file however the menu ends.
     try:
         database.create_tables()
-        dataset_id = find_local_dataset(database.connection)
+        dataset_id = find_local_dataset(database)
         services = build_services(config, database, dataset_id)
         UserInterface(services, config["top_n"]).run()
     finally:

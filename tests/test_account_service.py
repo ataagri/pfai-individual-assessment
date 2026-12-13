@@ -3,6 +3,7 @@
 import unittest
 
 from src.account_service import LOCAL_USER_EMAIL, LOCAL_USER_SUB, AccountService
+from src.dataset_manager import DatasetManager
 from tests.postgres_test_case import PostgresTestCase
 
 
@@ -47,6 +48,38 @@ class TestGetOrCreateUser(PostgresTestCase):
         ).fetchone()
         self.assertEqual(row, (LOCAL_USER_SUB, LOCAL_USER_EMAIL))
         self.assertEqual(self.accounts.get_local_user(), user_id)
+
+
+class TestNeedsOnboarding(PostgresTestCase):
+    """needs_onboarding() is True until the user's first dataset is created (M46)."""
+
+    def setUp(self):
+        super().setUp()
+        self.accounts = AccountService(self.connection)
+        self.datasets = DatasetManager(self.database)
+        self.user_a = self.accounts.get_or_create_user("sub-a", "a@warwick.ac.uk")
+        self.user_b = self.accounts.get_or_create_user("sub-b", "b@warwick.ac.uk")
+
+    def test_new_user_needs_onboarding(self):
+        self.assertTrue(self.accounts.needs_onboarding(self.user_a))
+
+    def test_first_dataset_completes_onboarding(self):
+        self.datasets.create_dataset(self.user_a, "Sample dataset", "sample")
+        self.assertFalse(self.accounts.needs_onboarding(self.user_a))
+
+    def test_not_asked_again_after_deleting_every_dataset(self):
+        dataset_id = self.datasets.create_dataset(self.user_a, "Sample dataset", "sample")
+        self.datasets.delete_dataset(self.user_a, dataset_id)
+        self.assertFalse(self.accounts.needs_onboarding(self.user_a))
+
+    def test_one_users_choice_does_not_onboard_another(self):
+        self.datasets.create_dataset(self.user_a, "Sample dataset", "sample")
+        self.assertTrue(self.accounts.needs_onboarding(self.user_b))
+
+    def test_logging_in_again_keeps_onboarding(self):
+        self.datasets.create_dataset(self.user_a, "Sample dataset", "sample")
+        self.accounts.get_or_create_user("sub-a", "a@warwick.ac.uk")
+        self.assertFalse(self.accounts.needs_onboarding(self.user_a))
 
 
 if __name__ == "__main__":

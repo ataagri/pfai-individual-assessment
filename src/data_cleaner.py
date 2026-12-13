@@ -19,6 +19,9 @@ COLUMN_NAMES = {
 
 DATE_FORMAT = "%d-%m-%Y"
 
+# members.member_id is a PostgreSQL INTEGER; a larger number would fail at insert time.
+LARGEST_MEMBER_NUMBER = 2_147_483_647
+
 
 class DataCleaner:
     """Report data problems, then clean the data into one row per basket item."""
@@ -135,14 +138,42 @@ class DataCleaner:
 
         Returns:
             pandas.DataFrame: the complete rows, with member_id as a whole number.
+
+        Raises:
+            ValueError: if a member number is not a whole number from 1 to
+                LARGEST_MEMBER_NUMBER (see check_member_numbers).
         """
         complete = data.dropna()
         removed = len(data) - len(complete)
         if removed:
             logger.warning("Removed %d rows with missing values", removed)
+        self.check_member_numbers(complete["member_id"])
         # An empty cell makes pandas read the member column as decimals (1808.0),
         # so it is turned back into whole numbers once the gaps are gone.
         return complete.astype({"member_id": int})
+
+    @staticmethod
+    def check_member_numbers(member_ids):
+        """Refuse the data if any member number is not a whole number from 1 to the largest.
+
+        The coursework CSV passes; an uploaded file might not (M47). Without this check
+        1.5 would silently become member 1, and text would fail with a confusing error.
+
+        Args:
+            member_ids: pandas Series of member numbers, with no missing values.
+
+        Raises:
+            ValueError: saying how many rows are wrong.
+        """
+        numbers = pd.to_numeric(member_ids, errors="coerce")
+        valid = numbers.notna() & (numbers % 1 == 0) & numbers.between(1, LARGEST_MEMBER_NUMBER)
+        invalid_rows = int((~valid).sum())
+        if invalid_rows:
+            logger.error("Refused data: %d rows have an invalid member number", invalid_rows)
+            raise ValueError(
+                f"{invalid_rows:,} rows have a member number that is not a whole number "
+                f"from 1 to {LARGEST_MEMBER_NUMBER:,}."
+            )
 
     def convert_dates(self, data):
         """Turn basket_date text into dates and remove rows whose date is not valid.

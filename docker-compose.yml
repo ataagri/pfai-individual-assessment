@@ -28,6 +28,9 @@ services:
     environment:
       DATABASE_URL: postgresql://supermarket:supermarket_local@db:5432/supermarket
       TEST_DATABASE_URL: postgresql://supermarket:supermarket_local@db:5432/supermarket_test
+      # No login on this computer: the app runs as the one local user, like the CLI.
+      # A .streamlit/secrets.toml with an [auth] section turns the Cognito login on instead.
+      ALLOW_LOCAL_USER: "1"
     # The Streamlit app on http://localhost:8501, from this computer only.
     ports:
       - "127.0.0.1:8501:8501"

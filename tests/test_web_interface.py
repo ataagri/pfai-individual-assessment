@@ -4,6 +4,7 @@ import os
 import tempfile
 import unittest
 from datetime import date
+from functools import partial
 
 import pandas as pd
 from streamlit.testing.v1 import AppTest
@@ -14,7 +15,8 @@ from src.web_interface import (
     ACTIVITY_TABS,
     BASKETS_TABS,
     CHARTS_TABS,
-    DATASET_PAGE,
+    DATASETS_PAGE,
+    DATASETS_TABS,
     DESCENDING,
     FALLING,
     GRAPH_TABS,
@@ -23,8 +25,12 @@ from src.web_interface import (
     LIFT,
     MEMBERS_TABS,
     RECORD_LABELS,
+    DATASET_KEY,
+    NEXT_DATASET_KEY,
+    SERVICES_KEY,
     WebInterface,
 )
+from streamlit_app import build_user
 
 # Only the data is imported: importing a TestCase class would run its tests twice.
 from tests.postgres_test_case import PostgresTestCase
@@ -41,7 +47,7 @@ PAGES = {
     "activity": "Activity",
     "item-graph": "Item graph",
     "baskets": "Baskets",
-    DATASET_PAGE: "Dataset",
+    DATASETS_PAGE: "Datasets",
 }
 
 # The tabs on each page: (key of the tab group, tab labels).
@@ -55,14 +61,18 @@ TABS = {
     "charts": (CHARTS_TABS, ("Most purchased items", "Baskets per month", "Basket sizes",
                              "Weekday and month")),
     "baskets": (BASKETS_TABS, ("Find and change", "Add a basket")),
+    DATASETS_PAGE: (DATASETS_TABS, ("This dataset", "Your datasets", "Add a dataset")),
 }
 
+# The person the web tests log in as; make_dataset() creates datasets for the same sub.
+TEST_IDENTITY = ("test-user", "test@warwick.ac.uk", False)
 
-def web_app(services, start_page):
-    """The script AppTest runs: the web interface on the test's services, top_n 3."""
+
+def web_app(user, make_services, start_page):
+    """The script AppTest runs: the web interface for the test's user, top_n 3."""
     from src.web_interface import WebInterface
 
-    WebInterface(services, 3).run(start_page)
+    WebInterface(user, make_services, 3).run(start_page)
 
 
 class TestMakeFrame(unittest.TestCase):
@@ -219,9 +229,12 @@ class WebTestCase(PostgresTestCase):
     Sample baskets: 1 = member 1000 on 15-03-2015 (whole milk x2, bread, butter),
     2 = 1000 on 20-03-2015 (whole milk, bread), 3 = 1808 on 02-04-2015 (whole milk,
     eggs), 4 = 2000 on 02-04-2015 (soda).
+
+    With has_dataset False the user has no dataset yet, and has not been onboarded.
     """
 
     rows = SAMPLE_ROWS
+    has_dataset = True
 
     def setUp(self):
         super().setUp()
@@ -236,18 +249,20 @@ class WebTestCase(PostgresTestCase):
             "charts_dir": os.path.join(self.temp_dir.name, "charts"),
             "exports_dir": os.path.join(self.temp_dir.name, "exports"),
         }
-        self.dataset_id = self.make_dataset()
-        if self.rows:
-            self.database.insert_cleaned_data(make_cleaned(self.rows), self.dataset_id)
-        self.services = build_services(config, self.database, self.dataset_id)
-        self.repository = self.services["repository"]
+        if self.has_dataset:
+            self.dataset_id = self.make_dataset()
+            if self.rows:
+                self.database.insert_cleaned_data(make_cleaned(self.rows), self.dataset_id)
+            self.repository = BasketRepository(self.connection, self.dataset_id)
+        self.user = build_user(config, self.database, TEST_IDENTITY)
+        self.make_services = partial(build_services, config, self.database)
         self.open_page(HOME_PAGE)
 
     # ----- Helpers -----
 
     def open_page(self, page):
         """Start the app on a page, as a user following a link to it would."""
-        self.app = AppTest.from_function(web_app, args=(self.services, page),
+        self.app = AppTest.from_function(web_app, args=(self.user, self.make_services, page),
                                          default_timeout=30)
         self.app.run()
         self.assert_no_exception()
@@ -330,13 +345,13 @@ class TestNavigation(WebTestCase):
 
 
 class TestEmptyDataset(WebTestCase):
-    """A new dataset: only the Dataset page is offered, and it loads the sample data."""
+    """An empty sample copy: only the Datasets page is offered, and it loads the sample data."""
 
     rows = []
 
     def test_only_the_dataset_page_is_offered(self):
         self.open_page("items")
-        self.assertEqual(self.title(), "Dataset")
+        self.assertEqual(self.title(), "Datasets")
         self.assertIn("This dataset is empty", self.texts(self.app.info)[0])
 
     def test_load_the_sample_data(self):
@@ -347,17 +362,17 @@ class TestEmptyDataset(WebTestCase):
         self.assertEqual(self.metrics()["Baskets"], "3")
 
     def test_missing_csv_is_reported(self):
-        os.remove(self.services["loader"].csv_path)
+        os.remove(self.user["loader"].csv_path)
         self.click("Load the sample data")
         self.assertIn("was not found", self.texts(self.app.error)[0])
 
 
 class TestDatasetPage(WebTestCase):
-    """The Dataset page of a loaded dataset."""
+    """The This dataset tab of a loaded dataset."""
 
     def setUp(self):
         super().setUp()
-        self.open_page(DATASET_PAGE)
+        self.open_page(DATASETS_PAGE)
 
     def test_shows_totals(self):
         self.assertEqual(self.metrics()["Baskets"], "4")
@@ -528,7 +543,8 @@ class TestBasketsPage(WebTestCase):
         self.find(4, "Add an item")
         self.widget(self.app.selectbox, "Item").set_value("eggs")
         self.click("Add item")
-        self.assertEqual(self.services["analytics"].graph.weight("soda", "eggs"), 1)
+        analytics = self.app.session_state[SERVICES_KEY]["analytics"]
+        self.assertEqual(analytics.graph.weight("soda", "eggs"), 1)
 
 
 class TestStatisticsAndGraph(WebTestCase):
@@ -611,6 +627,282 @@ class TestWebIsolation(WebTestCase):
     def test_overview_counts_only_own_data(self):
         self.open_page(HOME_PAGE)
         self.assertEqual(self.metrics()["Members"], "3")
+
+
+
+# A small upload: 2 members, 3 baskets, one repeated row (quantity 2).
+UPLOAD_CSV = b"""Member_number,Date,itemDescription
+5000,01-02-2016,flour
+5000,01-02-2016,flour
+5000,01-02-2016,sugar
+5000,08-02-2016,flour
+6000,01-02-2016,yogurt
+"""
+
+
+class TestWelcome(WebTestCase):
+    """M46: a new user chooses, once, to start with the sample or their own file."""
+
+    has_dataset = False
+
+    def choose_own_file(self, content, file_name="shop.csv", name="My shop"):
+        """Pick the upload, attach the file and name the dataset."""
+        self.segment("How do you want to start?", "Start with your own dataset")
+        if content is not None:
+            self.app.file_uploader[0].upload(file_name, content).run()
+        self.widget(self.app.text_input, "Dataset name").set_value(name)
+
+    def assert_still_welcome(self):
+        self.assertEqual(self.title(), "Welcome")
+        self.assertEqual(self.user["datasets"].list_datasets(self.user["user_id"]), [])
+        self.assertTrue(self.user["accounts"].needs_onboarding(self.user["user_id"]))
+
+    def test_welcome_is_all_a_new_user_sees(self):
+        self.assertEqual(self.title(), "Welcome")
+        choice = self.widget(self.app.segmented_control, "How do you want to start?")
+        self.assertEqual(choice.options, ["Start with the sample dataset",
+                                          "Start with your own dataset"])
+        self.assertEqual(len(self.app.metric), 0)
+
+    def test_start_with_the_sample(self):
+        self.click("Create dataset")
+        self.assertIn("Created Sample dataset. Loaded 6 rows", self.texts(self.app.success)[0])
+        self.assertEqual(self.title(), "Overview")
+        self.assertEqual(self.metrics()["Baskets"], "3")
+        [dataset] = self.user["datasets"].list_datasets(self.user["user_id"])
+        self.assertEqual(dataset[1:3], ("Sample dataset", "sample"))
+        self.assertFalse(self.user["accounts"].needs_onboarding(self.user["user_id"]))
+
+    def test_start_with_own_file(self):
+        self.choose_own_file(UPLOAD_CSV)
+        self.click("Create dataset")
+        self.assertIn("Created My shop. Loaded 5 rows", self.texts(self.app.success)[0])
+        self.assertIn("1 repeated rows", self.texts(self.app.success)[0])
+        self.assertEqual(self.metrics()["Baskets"], "3")
+        self.assertEqual(self.metrics()["Members"], "2")
+        [dataset] = self.user["datasets"].list_datasets(self.user["user_id"])
+        self.assertEqual(dataset[1:3], ("My shop", "upload"))
+
+    def test_welcome_not_shown_again(self):
+        self.click("Create dataset")
+        self.open_page(HOME_PAGE)
+        self.assertEqual(self.title(), "Overview")
+
+    def test_own_file_needs_a_file(self):
+        self.choose_own_file(None)
+        self.click("Create dataset")
+        self.assertIn("Choose a CSV file to upload.", self.texts(self.app.warning))
+        self.assert_still_welcome()
+
+    def test_dataset_needs_a_name(self):
+        self.widget(self.app.text_input, "Dataset name").set_value("")
+        self.click("Create dataset")
+        self.assertIn("Give the dataset a name.", self.texts(self.app.warning))
+        self.assert_still_welcome()
+
+    def test_file_without_the_columns_refused(self):
+        self.choose_own_file(b"Member_number,itemDescription\n5000,flour\n")
+        with self.assertLogs("src.data_loader", level="ERROR"):
+            self.click("Create dataset")
+        self.assertIn("The file was not added: The dataset is missing required columns",
+                      self.texts(self.app.error)[0])
+        self.assert_still_welcome()
+
+    def test_file_that_is_not_a_csv_refused(self):
+        self.choose_own_file(b"\x89PNG\r\n\x1a\n\x00\xff\xfe")
+        with self.assertLogs("src.data_loader", level="ERROR"):
+            self.click("Create dataset")
+        self.assertIn("not a readable CSV file", self.texts(self.app.error)[0])
+        self.assert_still_welcome()
+
+    def test_file_with_bad_member_numbers_refused(self):
+        self.choose_own_file(b"Member_number,Date,itemDescription\n50.5,01-02-2016,flour\n")
+        with self.assertLogs("src.data_cleaner", level="ERROR"):
+            self.click("Create dataset")
+        self.assertIn("1 rows have a member number", self.texts(self.app.error)[0])
+        self.assert_still_welcome()
+
+    def test_file_with_no_valid_dates_refused(self):
+        self.choose_own_file(b"Member_number,Date,itemDescription\n5000,2016-02-01,flour\n")
+        with self.assertLogs("src.data_cleaner", level="ERROR"):
+            self.click("Create dataset")
+        self.assertIn("No valid rows remain", self.texts(self.app.error)[0])
+        self.assert_still_welcome()
+
+
+class DatasetsTestCase(WebTestCase):
+    """The test user has two datasets: "Test data" (SAMPLE_ROWS) and "Second shop"
+    (one basket of flour). Another user has a dataset of their own."""
+
+    def setUp(self):
+        super().setUp()
+        self.datasets = self.user["datasets"]
+        self.user_id = self.user["user_id"]
+        self.second_id, _counts = self.datasets.add_dataset(
+            self.user_id, "Second shop", "upload",
+            make_cleaned([(1, 3000, "2014-01-01", "flour", 2)]),
+        )
+        self.other_id = self.make_dataset("other-user")
+        self.database.insert_cleaned_data(
+            make_cleaned([(1, 4000, "2014-01-01", "rice", 1)]), self.other_id
+        )
+        self.open_page(HOME_PAGE)
+
+    def switch_to(self, dataset_id):
+        self.widget(self.app.selectbox, "Dataset").set_value(dataset_id).run()
+        self.assert_no_exception()
+
+    def open_dataset(self):
+        """Return the dataset_id the sidebar has open."""
+        return self.widget(self.app.selectbox, "Dataset").value
+
+    def own_ids(self):
+        return [row[0] for row in self.datasets.list_datasets(self.user_id)]
+
+
+class TestSwitchDataset(DatasetsTestCase):
+    """M53: the user switches between their own datasets in the sidebar."""
+
+    def test_sidebar_offers_only_own_datasets(self):
+        self.assertEqual(self.widget(self.app.selectbox, "Dataset").options,
+                         ["Test data", "Second shop"])
+
+    def test_oldest_dataset_opens_first(self):
+        self.assertEqual(self.open_dataset(), self.dataset_id)
+        self.assertEqual(self.metrics()["Baskets"], "4")
+
+    def test_switch_shows_the_other_dataset(self):
+        self.switch_to(self.second_id)
+        self.assertEqual(self.metrics()["Baskets"], "1")
+        self.assertEqual(self.metrics()["Items"], "1")
+
+    def test_switch_forgets_the_stored_search(self):
+        self.open_page("records")
+        self.click("Search")
+        self.assertEqual(len(self.table()), 8)
+        self.switch_to(self.second_id)
+        self.assertEqual(len(self.app.dataframe), 0)
+
+    def test_switch_rebuilds_the_item_graph(self):
+        self.switch_to(self.second_id)
+        analytics = self.app.session_state[SERVICES_KEY]["analytics"]
+        self.assertEqual(analytics.repository.dataset_id, self.second_id)
+
+    def test_other_users_dataset_cannot_be_opened(self):
+        # M48: a forged choice falls back to the user's own oldest dataset. Set before
+        # the first run, because AppTest itself refuses a value that is not an option.
+        for key in (DATASET_KEY, NEXT_DATASET_KEY):
+            with self.subTest(key=key):
+                self.app = AppTest.from_function(
+                    web_app, args=(self.user, self.make_services, HOME_PAGE),
+                    default_timeout=30,
+                )
+                self.app.session_state[key] = self.other_id
+                self.app.run()
+                self.assert_no_exception()
+                self.assertEqual(self.open_dataset(), self.dataset_id)
+                self.assertEqual(self.metrics()["Members"], "3")
+
+    def test_shows_who_is_logged_in(self):
+        self.assertIn("Logged in as test@warwick.ac.uk", self.texts(self.app.caption))
+        self.assertNotIn("Log out", [button.label for button in self.app.button])
+
+
+class TestAddDatasetTab(DatasetsTestCase):
+    """M53: more datasets, up to MAX_DATASETS, from the Datasets page."""
+
+    def setUp(self):
+        super().setUp()
+        self.open_page(DATASETS_PAGE)
+        self.open_tab(DATASETS_PAGE, "Add a dataset")
+
+    def test_add_a_copy_of_the_sample_and_open_it(self):
+        self.widget(self.app.text_input, "Dataset name").set_value("Copy two")
+        self.click("Create dataset")
+        self.assertIn("Created Copy two. Loaded 6 rows", self.texts(self.app.success)[0])
+        new_id = self.own_ids()[-1]
+        self.assertEqual(self.open_dataset(), new_id)
+        self.assertEqual(len(self.own_ids()), 3)
+
+    def test_add_an_upload(self):
+        self.segment("New dataset from", "Upload your own CSV file")
+        self.app.file_uploader[0].upload("shop.csv", UPLOAD_CSV).run()
+        self.widget(self.app.text_input, "Dataset name").set_value("Third shop")
+        self.click("Create dataset")
+        self.assertEqual(self.datasets.list_datasets(self.user_id)[-1][1:3],
+                         ("Third shop", "upload"))
+
+    def test_at_the_limit_a_warning_replaces_the_form(self):
+        for name in ("Third", "Fourth", "Fifth"):
+            self.datasets.create_dataset(self.user_id, name, "sample")
+        self.open_page(DATASETS_PAGE)
+        self.open_tab(DATASETS_PAGE, "Add a dataset")
+        self.assertIn("You have 5 datasets", self.texts(self.app.warning)[0])
+        self.assertNotIn("Create dataset", [button.label for button in self.app.button])
+
+
+class TestYourDatasetsTab(DatasetsTestCase):
+    """M53: the list of datasets, and deleting one after a confirmation."""
+
+    def setUp(self):
+        super().setUp()
+        self.open_page(DATASETS_PAGE)
+        self.open_tab(DATASETS_PAGE, "Your datasets")
+
+    def delete(self, dataset_id, confirm=True):
+        self.widget(self.app.selectbox, "Dataset to delete").set_value(dataset_id)
+        if confirm:
+            self.widget(self.app.checkbox,
+                        "Yes, delete this dataset and all its baskets").check()
+        self.click("Delete dataset")
+
+    def test_lists_only_own_datasets(self):
+        self.assertEqual(self.table()["Name"].tolist(), ["Test data", "Second shop"])
+        self.assertEqual(self.table()["Source"].tolist(),
+                         ["Copy of the sample", "Uploaded CSV"])
+        self.assertEqual(self.widget(self.app.selectbox, "Dataset to delete").options,
+                         ["Test data", "Second shop"])
+
+    def test_delete_needs_the_tick(self):
+        self.delete(self.second_id, confirm=False)
+        self.assertIn("Tick the box to confirm the delete.", self.texts(self.app.warning))
+        self.assertEqual(self.own_ids(), [self.dataset_id, self.second_id])
+
+    def test_delete_a_dataset(self):
+        self.delete(self.second_id)
+        self.assertIn("Deleted the dataset Second shop.", self.texts(self.app.success))
+        self.assertEqual(self.own_ids(), [self.dataset_id])
+        self.assertEqual(self.open_dataset(), self.dataset_id)
+
+    def test_deleting_the_open_dataset_opens_another(self):
+        self.switch_to(self.second_id)
+        self.delete(self.second_id)
+        self.assertEqual(self.open_dataset(), self.dataset_id)
+
+    def test_deleting_every_dataset_offers_to_add_one(self):
+        self.delete(self.second_id)
+        self.open_tab(DATASETS_PAGE, "Your datasets")
+        self.delete(self.dataset_id)
+        self.assertEqual(self.title(), "Datasets")
+        self.assertIn("You have no datasets", self.texts(self.app.info)[0])
+        self.assertIn("Create dataset", [button.label for button in self.app.button])
+        # The other user's dataset is untouched.
+        self.assertEqual(self.count("SELECT COUNT(*) FROM datasets"), 1)
+
+
+class TestLogOut(WebTestCase):
+    """With a real login the sidebar has a log-out button."""
+
+    def setUp(self):
+        super().setUp()
+        self.user["can_log_out"] = True
+        self.open_page(HOME_PAGE)
+
+    def test_log_out(self):
+        self.app.user = {"is_logged_in": True, "sub": "test-user",
+                         "email": "test@warwick.ac.uk"}
+        self.click("Log out")
+        self.assertFalse(self.app.user["is_logged_in"])
 
 
 if __name__ == "__main__":

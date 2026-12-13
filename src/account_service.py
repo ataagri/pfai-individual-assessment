@@ -51,3 +51,20 @@ class AccountService:
     def get_local_user(self):
         """Return the user_id of the local user, creating it on the first run."""
         return self.get_or_create_user(LOCAL_USER_SUB, LOCAL_USER_EMAIL)
+
+    def needs_onboarding(self, user_id):
+        """Return True until the user has made the one-time sample-or-upload choice (M46).
+
+        DatasetManager.create_dataset() records the choice when it creates the user's
+        first dataset, so deleting every dataset later does not bring the choice back.
+
+        Args:
+            user_id: the user, from get_or_create_user().
+
+        Returns:
+            bool: True if users.onboarded_at is still empty.
+        """
+        onboarded_at = self.connection.execute(
+            "SELECT onboarded_at FROM users WHERE user_id = %s", (user_id,)
+        ).fetchone()[0]
+        return onboarded_at is None

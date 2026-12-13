@@ -1,5 +1,6 @@
 """Tests for DataLoader."""
 
+import io
 import os
 import tempfile
 import unittest
@@ -84,6 +85,30 @@ class TestDataLoader(unittest.TestCase):
         with self.assertRaises(ValueError) as context, self.assert_error_logged():
             self.loader.load()
         self.assertIn("Date", str(context.exception))
+
+    def test_uploaded_file_object_loads(self):
+        # An upload arrives as bytes in memory, not as a path (M47).
+        upload = io.BytesIO((HEADER + "1808,21-07-2015,tropical fruit\n").encode("utf-8"))
+        data = DataLoader(upload).load()
+        self.assertEqual(data.loc[0, "itemDescription"], "tropical fruit")
+
+    def test_number_item_names_are_read_as_text(self):
+        # Otherwise DataCleaner's text cleaning fails on a number column.
+        self.write_csv(HEADER + "1808,21-07-2015,42\n")
+        data = self.loader.load()
+        self.assertEqual(data.loc[0, "itemDescription"], "42")
+
+    def test_file_that_is_not_text_raises_value_error(self):
+        upload = io.BytesIO(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\xff\xfe\xfd")
+        with self.assertRaises(ValueError) as context, self.assert_error_logged():
+            DataLoader(upload).load()
+        self.assertEqual(str(context.exception), "The file is not a readable CSV file.")
+
+    def test_badly_formed_csv_raises_value_error(self):
+        self.write_csv(HEADER + '1808,21-07-2015,"tropical fruit\n')
+        with self.assertRaises(ValueError) as context, self.assert_error_logged():
+            self.loader.load()
+        self.assertEqual(str(context.exception), "The file is not a readable CSV file.")
 
     def test_wrong_column_name_case_is_reported_missing(self):
         self.write_csv("member_number,Date,itemDescription\n1808,21-07-2015,tropical fruit\n")

@@ -10,6 +10,10 @@ logger = logging.getLogger(__name__)
 # fails at once with the missing column named, not later with a confusing KeyError.
 REQUIRED_COLUMNS = ("Member_number", "Date", "itemDescription")
 
+# Read as text whatever they look like: an uploaded file whose item names are all
+# numbers would otherwise give a number column, and DataCleaner's text cleaning fails on it.
+TEXT_COLUMNS = {"Date": str, "itemDescription": str}
+
 
 class DataLoader:
     """Read the raw dataset and check it has the columns the program needs."""
@@ -18,7 +22,8 @@ class DataLoader:
         """Store the path; the file is not read until load() is called.
 
         Args:
-            csv_path: path to the CSV file, taken from config.json ("raw_csv").
+            csv_path: path to the CSV file, taken from config.json ("raw_csv"), or a
+                file object holding an uploaded CSV (M47).
         """
         self.csv_path = csv_path
 
@@ -45,23 +50,27 @@ class DataLoader:
         return data
 
     def read_csv(self):
-        """Read the file with pandas, logging the two errors a user can cause.
+        """Read the file with pandas, logging the errors a user can cause.
 
         Returns:
             pandas.DataFrame: the file contents.
 
         Raises:
             FileNotFoundError: if the file does not exist.
-            ValueError: if the file is completely empty.
+            ValueError: if the file is completely empty, or is not text in CSV form
+                (an uploaded spreadsheet or image, for example).
         """
         try:
-            return pd.read_csv(self.csv_path)
+            return pd.read_csv(self.csv_path, dtype=TEXT_COLUMNS)
         except FileNotFoundError:
             logger.error("Dataset file not found: %s", self.csv_path)
             raise
         except pd.errors.EmptyDataError as error:
             logger.error("Dataset file is empty: %s", self.csv_path)
             raise ValueError("The dataset file is empty.") from error
+        except (pd.errors.ParserError, UnicodeDecodeError) as error:
+            logger.error("Dataset file is not a readable CSV: %s (%s)", self.csv_path, error)
+            raise ValueError("The file is not a readable CSV file.") from error
 
     def check_columns(self, data):
         """Check that every required column is present.

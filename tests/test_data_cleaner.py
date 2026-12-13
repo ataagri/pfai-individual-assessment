@@ -6,7 +6,7 @@ import unittest
 
 import pandas as pd
 
-from src.data_cleaner import DataCleaner
+from src.data_cleaner import LARGEST_MEMBER_NUMBER, DataCleaner
 
 
 def make_data(rows):
@@ -143,6 +143,23 @@ class TestClean(unittest.TestCase):
     def test_empty_data_raises_value_error(self):
         with self.assertRaises(ValueError), self.assertLogs("src.data_cleaner", level="ERROR"):
             self.cleaner.clean(make_data([]))
+
+    def test_member_numbers_read_as_text_are_accepted(self):
+        cleaned = self.cleaner.clean(make_data([("1808", "21-07-2015", "soda")]))
+        self.assertEqual(cleaned.loc[0, "member_id"], 1808)
+
+    def test_largest_member_number_is_accepted(self):
+        cleaned = self.cleaner.clean(make_data([(LARGEST_MEMBER_NUMBER, "21-07-2015", "soda")]))
+        self.assertEqual(cleaned.loc[0, "member_id"], LARGEST_MEMBER_NUMBER)
+
+    def test_invalid_member_numbers_refuse_the_data(self):
+        # An uploaded file (M47): each would be lost, cut to a wrong member or fail later.
+        for member in (1.5, "abc", 0, -3, LARGEST_MEMBER_NUMBER + 1):
+            data = make_data([(1808, "21-07-2015", "soda"), (member, "22-07-2015", "eggs")])
+            with self.subTest(member=member), self.assertRaises(ValueError) as context, \
+                    self.assertLogs("src.data_cleaner", level="ERROR"):
+                self.cleaner.clean(data)
+            self.assertIn("1 rows have a member number", str(context.exception))
 
 
 class TestSave(unittest.TestCase):

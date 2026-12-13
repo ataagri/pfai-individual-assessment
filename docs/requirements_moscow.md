@@ -140,17 +140,20 @@ side.
 
 ### Users and datasets
 - [ ] M45 Sign up and log in with Amazon Cognito through Streamlit `st.login()` (OIDC);
-      only `@warwick.ac.uk` and `@live.warwick.ac.uk` addresses can sign up (pre sign-up
-      Lambda; Cognito verifies the address)
-- [ ] M46 One-time choice straight after sign-up, never shown at later logins:
+      anyone with an email address can sign up, and Cognito verifies the address with a
+      code. Login gate and its tests done in session 15; ticked after a real login once
+      the user pool exists (session 16). (Until 2026-12-13 sign-up was limited to Warwick
+      addresses by a pre sign-up Lambda; the student dropped that limit, see W9.)
+- [x] M46 One-time choice straight after sign-up, never shown at later logins:
       "Start with the sample dataset" (the user gets their own copy) or "Start with your
       own dataset" (upload a CSV)
-- [ ] M47 Upload a CSV as a new dataset, checked by `DataLoader` and cleaned by
+- [x] M47 Upload a CSV as a new dataset, checked by `DataLoader` and cleaned by
       `DataCleaner`; clear message when it is rejected
-- [ ] M48 Isolation: a user only ever sees their own datasets; a test for every query
-      proves user A cannot read or change user B's data (repository part done in
-      session 11: `TestDatasetIsolation`; login and upload parts remain)
-- [ ] M53 Multiple datasets per user, at most 5: the user switches between their own
+- [x] M48 Isolation: a user only ever sees their own datasets; a test for every query
+      proves user A cannot read or change user B's data (repository part in session 11:
+      `TestDatasetIsolation`; datasets, switching, deleting, uploads and the browser
+      session in session 15)
+- [x] M53 Multiple datasets per user, at most 5: the user switches between their own
       datasets in the app and can delete one (with a confirmation). The sample copy (M46)
       and every upload (M47) count towards the 5. Trying to add a sixth shows a warning to
       delete one first instead of the upload form; the limit is also checked when the
@@ -209,8 +212,10 @@ Out of scope. Mention in the report's future improvements where relevant.
 - W4 ORM (SQLAlchemy), Dask or Spark
 - W5 Second advanced data structure (heap-only or tree option); the date index in
   PostgreSQL already answers date-range queries
-- W7 Warwick's own single sign-on: it needs Warwick IT to register the app. Cognito with a
-  Warwick email restriction is used instead.
+- W7 Warwick's own single sign-on: it needs Warwick IT to register the app. Cognito is
+  used instead.
+- W9 Limiting sign-up to Warwick email addresses: dropped on 2026-12-13 so that anyone can
+  sign up and try the app
 - W8 More than one app node: Streamlit keeps each session in one process
 
 W2 (web UI) became M44 and W6 (user accounts) became M45–M48 on 2026-12-13.

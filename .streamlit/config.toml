@@ -3,6 +3,9 @@
 [server]
 # Run as a server without trying to open a browser inside the container.
 headless = true
+# Largest upload in MB (M47). The coursework CSV is about 1 MB; the default 200 MB
+# could fill the small production server's memory. Set here, the server enforces it.
+maxUploadSize = 5
 
 [browser]
 # Do not send usage statistics to Streamlit.
