@@ -53,7 +53,7 @@ Ctrl+D leaves the program cleanly.
 | 3 Search and filter records | By member number, item name, one date, or a date range |
 | 4 Add, change or delete baskets | View, add or delete a basket; add or remove an item; change a date or a quantity |
 | 5 Statistics | Totals, most and least purchased items, most active members, baskets per month, basket sizes |
-| 6 Item combinations and "also bought" | The most common item pairs, and the items most often bought with a chosen item |
+| 6 Item graph | The most common item pairs; the items most often bought with a chosen item; the items linked to an item within a number of steps, following only links shared by at least a chosen number of baskets (breadth-first search); the most connected items, by number of linked items and by shared baskets |
 | 7 Export filtered records to CSV | Runs a search (as in option 3) and saves the result |
 | 8 Save charts | Saves the three charts as PNG files |
 | 0 Exit | Closes the database and the log file |

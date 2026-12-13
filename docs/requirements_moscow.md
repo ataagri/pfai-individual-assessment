@@ -88,9 +88,9 @@ The brief requires M1–M34. M35–M49 are the phase 2 scope the student committ
 ### Data structure and algorithm
 - [x] M21 `ItemGraph` co-occurrence graph (adjacency list)
 - [x] M22 At least one algorithm on it (top-k related items with `heapq`), with Big-O
-- [ ] M39 Breadth-first search: items within N steps of an item, with `collections.deque`,
+- [x] M39 Breadth-first search: items within N steps of an item, with `collections.deque`,
       with Big-O (was S2)
-- [ ] M40 Highly connected items: rank items by degree and by weighted degree with `heapq`,
+- [x] M40 Highly connected items: rank items by degree and by weighted degree with `heapq`,
       with Big-O
 
 ### Analytics

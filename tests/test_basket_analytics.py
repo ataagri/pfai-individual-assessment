@@ -182,6 +182,56 @@ class TestAlsoBought(AnalyticsTestCase):
         self.assertIn("Also bought with whole milk: 2 items", logs.output[0])
 
 
+class TestItemsWithinSteps(AnalyticsTestCase):
+    """M39: breadth-first search from an item the user types."""
+
+    def test_two_steps_from_eggs(self):
+        self.assertEqual(
+            self.analytics.items_within_steps("Eggs", 2, 1),
+            [("whole milk", 1, "eggs"), ("bread", 2, "whole milk"), ("butter", 2, "whole milk")],
+        )
+
+    def test_min_shared(self):
+        self.assertEqual(
+            self.analytics.items_within_steps("bread", 3, 2), [("whole milk", 1, "bread")]
+        )
+
+    def test_item_in_no_basket(self):
+        # After the rebuild soda is in the items table but not in the graph.
+        self.repository.delete_basket(4)
+        self.analytics.refresh_graph()
+        self.assertEqual(self.analytics.items_within_steps("soda", 2, 1), [])
+
+    def test_unknown_item_refused(self):
+        with self.assertRaises(ValueError):
+            self.analytics.items_within_steps("caviar", 2, 1)
+
+    def test_zero_steps_refused(self):
+        with self.assertRaises(ValueError):
+            self.analytics.items_within_steps("eggs", 0, 1)
+
+    def test_search_is_logged(self):
+        with self.assertLogs("src.basket_analytics", level="INFO") as logs:
+            self.analytics.items_within_steps("eggs", 2, 1)
+        self.assertIn("Items within 2 steps of eggs (links of 1+ baskets): 3", logs.output[0])
+
+
+class TestMostConnectedItems(AnalyticsTestCase):
+    """M40: items ranked by degree and weighted degree."""
+
+    def test_by_degree(self):
+        self.assertEqual(self.analytics.most_connected_items(1, False), [("whole milk", 3, 4)])
+
+    def test_by_weighted_degree(self):
+        self.assertEqual(
+            self.analytics.most_connected_items(2, True), [("whole milk", 3, 4), ("bread", 2, 3)]
+        )
+
+    def test_zero_k_refused(self):
+        with self.assertRaises(ValueError):
+            self.analytics.most_connected_items(0, False)
+
+
 class TestSummariseRecords(AnalyticsTestCase):
     """M20: summary of a filtered search."""
 
@@ -212,6 +262,7 @@ class TestEmptyDatabase(EmptyAnalyticsTestCase):
         self.assertEqual(self.analytics.daily_activity(), [])
         self.assertEqual(self.analytics.monthly_activity(), [])
         self.assertEqual(self.analytics.common_combinations(5), [])
+        self.assertEqual(self.analytics.most_connected_items(5, True), [])
 
     def test_member_summary_refused(self):
         with self.assertRaises(ValueError):

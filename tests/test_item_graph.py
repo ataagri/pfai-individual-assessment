@@ -151,5 +151,103 @@ class TestTopPairs(GraphTestCase):
             self.graph.top_pairs(0)
 
 
+# a-b, b-c, c-d in separate baskets: a chain, so d is three steps from a.
+CHAIN_ROWS = [(1, "a"), (1, "b"), (2, "b"), (2, "c"), (3, "c"), (3, "d")]
+
+
+class TestBreadthFirstSearch(GraphTestCase):
+    """breadth_first_search() finds items within N steps, nearest first."""
+
+    def test_two_steps_through_whole_milk(self):
+        self.assertEqual(
+            self.graph.breadth_first_search("eggs", 2),
+            [("whole milk", 1, "eggs"), ("bread", 2, "whole milk"), ("butter", 2, "whole milk")],
+        )
+
+    def test_one_step_is_the_neighbours(self):
+        self.assertEqual(self.graph.breadth_first_search("eggs", 1), [("whole milk", 1, "eggs")])
+
+    def test_chain_depth_limit(self):
+        graph = ItemGraph()
+        graph.build(CHAIN_ROWS)
+        self.assertEqual(
+            graph.breadth_first_search("a", 3), [("b", 1, "a"), ("c", 2, "b"), ("d", 3, "c")]
+        )
+        self.assertEqual(len(graph.breadth_first_search("a", 2)), 2)
+
+    def test_shortest_number_of_steps(self):
+        # c is linked to a directly and through b; BFS must give it 1 step, not 2.
+        graph = ItemGraph()
+        graph.build([(1, "a"), (1, "b"), (2, "b"), (2, "c"), (3, "a"), (3, "c")])
+        self.assertIn(("c", 1, "a"), graph.breadth_first_search("a", 2))
+
+    def test_each_item_found_once_and_start_not_listed(self):
+        found = self.graph.breadth_first_search("whole milk", 10)
+        names = [item_name for item_name, steps, reached_from in found]
+        self.assertEqual(sorted(names), ["bread", "butter", "eggs"])
+
+    def test_min_shared_skips_weak_edges(self):
+        self.assertEqual(self.graph.breadth_first_search("eggs", 2, min_shared=2), [])
+        self.assertEqual(
+            self.graph.breadth_first_search("bread", 3, min_shared=2),
+            [("whole milk", 1, "bread")],
+        )
+
+    def test_item_bought_alone_reaches_nothing(self):
+        self.assertEqual(self.graph.breadth_first_search("soda", 3), [])
+
+    def test_unknown_item_refused(self):
+        with self.assertRaises(ValueError):
+            self.graph.breadth_first_search("caviar", 2)
+
+    def test_zero_steps_refused(self):
+        with self.assertRaises(ValueError):
+            self.graph.breadth_first_search("whole milk", 0)
+
+    def test_zero_min_shared_refused(self):
+        with self.assertRaises(ValueError):
+            self.graph.breadth_first_search("whole milk", 2, min_shared=0)
+
+
+class TestMostConnected(GraphTestCase):
+    """most_connected() ranks items by degree or weighted degree."""
+
+    def test_by_degree(self):
+        # Degrees: whole milk 3, bread 2, butter 2, eggs 1, soda 0.
+        self.assertEqual(
+            self.graph.most_connected(3),
+            [("whole milk", 3, 4), ("bread", 2, 3), ("butter", 2, 2)],
+        )
+
+    def test_by_weighted_degree(self):
+        # Weighted: whole milk 2+1+1 = 4, bread 2+1 = 3, butter 1+1 = 2, eggs 1.
+        self.assertEqual(
+            [row[0] for row in self.graph.most_connected(4, weighted=True)],
+            ["whole milk", "bread", "butter", "eggs"],
+        )
+
+    def test_weighted_can_change_the_order(self):
+        # tea and sugar share 3 baskets: few links, but strong ones.
+        graph = ItemGraph()
+        graph.build([(1, "tea"), (1, "sugar"), (2, "tea"), (2, "sugar"),
+                     (3, "tea"), (3, "sugar"), (4, "milk"), (4, "bread"),
+                     (5, "milk"), (5, "eggs")])
+        self.assertEqual(graph.most_connected(1), [("milk", 2, 2)])
+        self.assertEqual(graph.most_connected(1, weighted=True), [("sugar", 1, 3)])
+
+    def test_item_bought_alone_has_degree_zero(self):
+        self.assertEqual(self.graph.most_connected(5)[-1], ("soda", 0, 0))
+
+    def test_k_larger_than_items(self):
+        self.assertEqual(len(self.graph.most_connected(10)), 5)
+
+    def test_empty_graph(self):
+        self.assertEqual(ItemGraph().most_connected(3), [])
+
+    def test_zero_k_refused(self):
+        with self.assertRaises(ValueError):
+            self.graph.most_connected(0)
+
+
 if __name__ == "__main__":
     unittest.main()

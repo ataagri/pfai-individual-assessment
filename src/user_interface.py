@@ -107,7 +107,7 @@ class UserInterface:
             "3": ("Search and filter records", self.search_records),
             "4": ("Add, change or delete baskets", self.basket_menu),
             "5": ("Statistics", self.statistics_menu),
-            "6": ("Item combinations and 'also bought' (item graph)", self.relations_menu),
+            "6": ("Item graph: combinations, 'also bought', linked items", self.relations_menu),
             "7": ("Export filtered records to CSV", self.export_records),
             "8": ("Save charts", self.save_charts),
             "0": ("Exit", None),
@@ -627,6 +627,8 @@ class UserInterface:
             {
                 "1": ("Most common item combinations", self.show_common_combinations),
                 "2": ("Customers who bought this also bought...", self.show_also_bought),
+                "3": ("Items linked to an item within N steps", self.show_items_within_steps),
+                "4": ("Most connected items", self.show_most_connected),
                 "0": ("Back", None),
             },
         )
@@ -647,6 +649,33 @@ class UserInterface:
         self.show(f"Customers who bought {item_name} also bought:")
         for other, shared, percent in related:
             self.show(f"  {other}: {shared:,} baskets ({percent:.1f}% of baskets with it)")
+
+    def show_items_within_steps(self):
+        """Ask for an item, a number of steps and a link strength; show what is linked."""
+        item_name = self.ask_text("Item name: ")
+        max_steps = self.ask_int("Steps (1 = bought in the same basket): ", 1)
+        min_shared = self.ask_int("Only follow links shared by at least how many baskets? ", 1)
+        found = self.analytics.items_within_steps(item_name, max_steps, min_shared)
+        if not found:
+            self.show(f"No item is linked to {item_name} by {min_shared} or more shared baskets.")
+            return
+        self.show(f"Found {len(found)} item(s) within {max_steps} step(s) of {item_name}:")
+        self.show(f"  {'steps':>5}  {'item':<25}  reached from")
+        for other, steps, reached_from in found:
+            self.show(f"  {steps:>5}  {other:<25}  {reached_from}")
+
+    def show_most_connected(self):
+        """Show the items linked to the most others, by count and by shared baskets."""
+        self.show(f"Top {self.top_n} items by how many different items they were bought with:")
+        self.show_connected_rows(self.analytics.most_connected_items(self.top_n, False))
+        self.show(f"Top {self.top_n} items by shared baskets over all their links:")
+        self.show_connected_rows(self.analytics.most_connected_items(self.top_n, True))
+
+    def show_connected_rows(self, rows):
+        """Show (item_name, degree, weighted_degree) rows as a table."""
+        self.show(f"  {'item':<25}  {'linked items':>12}  {'shared baskets':>14}")
+        for item_name, degree, weighted_degree in rows:
+            self.show(f"  {item_name:<25}  {degree:>12,}  {weighted_degree:>14,}")
 
     # ----- 8. Charts -----
 

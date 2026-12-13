@@ -209,10 +209,12 @@ insights, "common item combinations" and "customers who bought this also bought"
   number of baskets containing both.
 - Stored as an adjacency list: a dict mapping each item to a dict of neighbour to weight,
   inside the `ItemGraph` class with methods (not a bare dict passed around).
-- Algorithms: `top_related(item, k)` ranks neighbours with `heapq.nlargest` (done);
-  `breadth_first_search(start_item, max_depth)` uses a queue (`collections.deque`), as in
-  the Week 2 and Week 3 traversal lectures (M39); `most_connected(k)` ranks items by degree
-  and by weighted degree with `heapq.nlargest` (M40).
+- Algorithms (all done): `top_related(item, k)` and `top_pairs(k)` rank with
+  `heapq.nlargest`; `breadth_first_search(start_item, max_depth, min_shared=1)` uses a
+  queue (`collections.deque`), as in the Week 2 and Week 3 traversal lectures (M39), and
+  follows only edges shared by at least `min_shared` baskets, because without it every
+  item reaches all others within 3 steps; `most_connected(k, weighted=False)` ranks items
+  by degree or weighted degree with `heapq.nlargest` (M40).
 - Support, confidence and lift (M41) are computed from edge weights and item basket counts,
   so "also bought" can rank by lift instead of raw count.
 - Every algorithm method states its Big-O in the docstring, for example

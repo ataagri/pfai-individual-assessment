@@ -494,7 +494,7 @@ class TestBaskets(InterfaceTestCase):
 
 
 class TestStatisticsAndGraph(InterfaceTestCase):
-    """Menu options 5 and 6: statistics and the item graph."""
+    """Menu options 5 and 6: statistics and the item graph (M39, M40 included)."""
 
     def test_totals(self):
         ui, console = self.make_ui([])
@@ -542,6 +542,37 @@ class TestStatisticsAndGraph(InterfaceTestCase):
         ui, console = self.make_ui(["soda"])
         ui.show_also_bought()
         self.assertIn("soda was never bought with another item.", console.lines)
+
+    def test_items_within_steps(self):
+        ui, console = self.make_ui(["Eggs", "2", "1"])
+        ui.show_items_within_steps()
+        self.assertIn("Found 3 item(s) within 2 step(s) of Eggs:", console.lines)
+        self.assertIn("      1  whole milk                 eggs", console.lines)
+        self.assertIn("      2  bread                      whole milk", console.lines)
+
+    def test_items_within_steps_rechecks_numbers(self):
+        # "0" steps and "two" are refused and asked again; the search still runs.
+        ui, console = self.make_ui(["eggs", "0", "two", "1", "1"])
+        ui.show_items_within_steps()
+        self.assertIn("Found 1 item(s) within 1 step(s) of eggs:", console.lines)
+
+    def test_items_within_steps_none_found(self):
+        ui, console = self.make_ui(["eggs", "2", "5"])
+        ui.show_items_within_steps()
+        self.assertIn("No item is linked to eggs by 5 or more shared baskets.", console.lines)
+
+    def test_items_within_steps_unknown_item_does_not_crash(self):
+        ui, console = self.make_ui(["caviar", "2", "1"])
+        ui.run_action("Linked items", ui.show_items_within_steps)
+        self.assertIn("Not done: Unknown item: caviar", console.lines)
+
+    def test_most_connected(self):
+        ui, console = self.make_ui([])
+        ui.show_most_connected()
+        self.assertIn("  whole milk                            3               4", console.lines)
+        self.assertIn("Top 3 items by shared baskets over all their links:", console.lines)
+        # Two headings, two table headers and three rows each.
+        self.assertEqual(len(console.lines), 10)
 
 
 class TestEmptyDatabaseStatistics(EmptyInterfaceTestCase):

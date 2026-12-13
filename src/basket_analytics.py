@@ -139,7 +139,7 @@ class BasketAnalytics:
             "distribution": dict(sorted(Counter(sizes).items())),
         }
 
-    # ----- Item relations, from the graph (M18, M19) -----
+    # ----- Item relations, from the graph (M18, M19, M39, M40) -----
 
     def common_combinations(self, k):
         """Return the k item pairs bought together in the most baskets.
@@ -177,21 +177,80 @@ class BasketAnalytics:
         Raises:
             ValueError: if the item is unknown or k is less than 1.
         """
-        found = self.repository.get_item_basket_count(item_name)
-        if found is None:
-            raise ValueError(f"Unknown item: {item_name}")
-
-        stored_name, item_baskets = found
+        stored_name, item_baskets = self.find_item(item_name)
         if item_baskets == 0:
             return []
 
-        # The graph needs the stored lower-case name, so the user's spelling is not used.
         related = self.graph.top_related(stored_name, k)
         logger.info("Also bought with %s: %d items", stored_name, len(related))
         return [
             (other, shared, 100 * shared / item_baskets)
             for other, shared in related
         ]
+
+    def find_item(self, item_name):
+        """Return the item's stored name and how many baskets contain it.
+
+        The graph needs the stored lower-case name, so the user's spelling is not used.
+
+        Args:
+            item_name: the item, upper or lower case.
+
+        Returns:
+            (stored_name, basket_count) tuple. basket_count is 0 for an item that is
+            in no basket, which is also not a node in the graph.
+
+        Raises:
+            ValueError: if the item is unknown.
+        """
+        found = self.repository.get_item_basket_count(item_name)
+        if found is None:
+            raise ValueError(f"Unknown item: {item_name}")
+        return found
+
+    def items_within_steps(self, item_name, max_steps, min_shared):
+        """Return the items linked to item_name through at most max_steps baskets (M39).
+
+        Args:
+            item_name: the item to start from, upper or lower case.
+            max_steps: the most steps to take (at least 1).
+            min_shared: the fewest shared baskets a link needs (at least 1).
+
+        Returns:
+            list of (item_name, steps, reached_from) tuples, nearest first, as
+            ItemGraph.breadth_first_search returns them. Empty if the item is in no
+            basket.
+
+        Raises:
+            ValueError: if the item is unknown, or max_steps or min_shared is less
+                than 1.
+        """
+        stored_name, item_baskets = self.find_item(item_name)
+        if item_baskets == 0:
+            return []
+
+        found = self.graph.breadth_first_search(stored_name, max_steps, min_shared)
+        logger.info(
+            "Items within %d steps of %s (links of %d+ baskets): %d",
+            max_steps, stored_name, min_shared, len(found),
+        )
+        return found
+
+    def most_connected_items(self, k, weighted):
+        """Return the k items linked to the most other items (M40).
+
+        Args:
+            k: how many items (at least 1).
+            weighted: False ranks by how many different items each was bought with,
+                True by the total shared baskets on all its links.
+
+        Returns:
+            list of (item_name, degree, weighted_degree) tuples, highest first.
+
+        Raises:
+            ValueError: if k is less than 1.
+        """
+        return self.graph.most_connected(k, weighted)
 
     # ----- Filtered results (M20) -----
 

@@ -2,7 +2,7 @@
 
 import heapq
 import logging
-from collections import defaultdict
+from collections import defaultdict, deque
 from itertools import combinations
 
 logger = logging.getLogger(__name__)
@@ -178,3 +178,84 @@ class ItemGraph:
         if k < 1:
             raise ValueError("The number of pairs must be at least 1.")
         return heapq.nlargest(k, self.edge_list(), key=lambda edge: edge[2])
+
+    def breadth_first_search(self, start_item, max_depth, min_shared=1):
+        """Return the items that can be reached from start_item in at most max_depth steps.
+
+        One step follows one edge, and only edges bought together in at least
+        min_shared baskets. Most items share a basket with most others, so with
+        min_shared 1 nearly every item is two steps away; a higher threshold keeps only
+        strong links. A queue (collections.deque) holds the items still to expand, so
+        all items one step away are found before any item two steps away. An item is
+        marked as found when it joins the queue, so no item is queued twice.
+
+        Big-O: O(V + E) in the worst case, where V is the number of items and E the
+        number of edges: each item is taken from the queue at most once, and each of
+        its edges is checked once. A small max_depth or a high min_shared stops sooner.
+
+        Args:
+            start_item: the item to start from, as stored (lower case).
+            max_depth: the most steps to take (at least 1).
+            min_shared: the fewest shared baskets an edge needs to be followed
+                (at least 1).
+
+        Returns:
+            list of (item_name, steps, reached_from) tuples in the order found: all
+            items one step away first, then two steps, and so on. reached_from is the
+            item one step closer to start_item. The start item is not listed.
+
+        Raises:
+            ValueError: if the item is not in the graph, or max_depth or min_shared
+                is less than 1.
+        """
+        self.require_item(start_item)
+        if max_depth < 1:
+            raise ValueError("The number of steps must be at least 1.")
+        if min_shared < 1:
+            raise ValueError("The number of shared baskets must be at least 1.")
+
+        steps = {start_item: 0}
+        found = []
+        queue = deque([start_item])
+        while queue:
+            item_name = queue.popleft()
+            if steps[item_name] == max_depth:
+                continue
+            for neighbour, shared in self.adjacency[item_name].items():
+                if shared >= min_shared and neighbour not in steps:
+                    steps[neighbour] = steps[item_name] + 1
+                    found.append((neighbour, steps[neighbour], item_name))
+                    queue.append(neighbour)
+        return found
+
+    def most_connected(self, k, weighted=False):
+        """Return the k items with the most links to other items.
+
+        The degree of an item is how many different items it was bought with. The
+        weighted degree adds up the shared baskets on all its edges, so it also counts
+        how often: an item in a basket of m items adds m - 1. Ranking uses
+        heapq.nlargest, as in top_related. Ties stay in the order the items were
+        first added, the same on every run for the same data.
+
+        Big-O: O(V + E + V log k): one pass over every item and its edges to add up
+        the weights, then a heap of k entries over the V items.
+
+        Args:
+            k: how many items to return (at least 1).
+            weighted: False ranks by degree, True by weighted degree.
+
+        Returns:
+            list of (item_name, degree, weighted_degree) tuples, highest first.
+
+        Raises:
+            ValueError: if k is less than 1.
+        """
+        if k < 1:
+            raise ValueError("The number of items must be at least 1.")
+
+        rows = []
+        for item_name, neighbours in self.adjacency.items():
+            rows.append((item_name, len(neighbours), sum(neighbours.values())))
+        if weighted:
+            return heapq.nlargest(k, rows, key=lambda row: row[2])
+        return heapq.nlargest(k, rows, key=lambda row: row[1])
