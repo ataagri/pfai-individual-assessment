@@ -3,7 +3,6 @@
 import logging
 import statistics
 from collections import Counter
-from datetime import date
 
 logger = logging.getLogger(__name__)
 
@@ -94,10 +93,7 @@ class BasketAnalytics:
         Returns:
             list of (datetime.date, baskets) tuples.
         """
-        return [
-            (date.fromisoformat(day_text), baskets)
-            for day_text, baskets in self.repository.get_daily_basket_counts()
-        ]
+        return self.repository.get_daily_basket_counts()
 
     def monthly_activity(self):
         """Return the number of baskets in each month, oldest first.

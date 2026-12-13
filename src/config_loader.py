@@ -7,7 +7,6 @@ import json
 REQUIRED_KEYS = (
     "raw_csv",
     "processed_csv",
-    "database",
     "charts_dir",
     "exports_dir",
     "log_file",

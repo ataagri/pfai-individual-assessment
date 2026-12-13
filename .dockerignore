@@ -1,0 +1,13 @@
+# Keep the image small, and keep secrets and material that is not ours out of it.
+.git
+.venv
+.claude
+**/__pycache__
+**/*.pyc
+.DS_Store
+.env
+.streamlit/secrets.toml
+course_materials/
+report/
+outputs/
+data/processed/

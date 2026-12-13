@@ -9,13 +9,13 @@ from src.basket_analytics import BasketAnalytics
 from src.basket_repository import BasketRepository
 from src.data_cleaner import DataCleaner
 from src.data_loader import DataLoader
-from src.database_manager import DatabaseManager
 from src.item_graph import ItemGraph
 from src.report_exporter import MEMBER_EXPORT_FILE, ReportExporter
 from src.user_interface import UserInterface
 from src.visualisation_service import VisualisationService
 
 # Only the data is imported: importing a TestCase class would run its tests twice.
+from tests.postgres_test_case import PostgresTestCase
 from tests.test_basket_analytics import SAMPLE_ROWS, make_cleaned
 
 # A raw CSV in the dataset's own format, for the load tests. Two members, three
@@ -51,8 +51,8 @@ class FakeConsole:
         return "\n".join(self.lines)
 
 
-class InterfaceTestCase(unittest.TestCase):
-    """Load SAMPLE_ROWS into an in-memory database and wire up every service.
+class InterfaceTestCase(PostgresTestCase):
+    """Load SAMPLE_ROWS into a new dataset and wire up every service.
 
     Sample baskets: 1 = member 1000 on 15-03-2015 (whole milk x2, bread, butter),
     2 = 1000 on 20-03-2015 (whole milk, bread), 3 = 1808 on 02-04-2015 (whole milk,
@@ -60,25 +60,23 @@ class InterfaceTestCase(unittest.TestCase):
     """
 
     def setUp(self):
+        super().setUp()
         self.temp_dir = tempfile.TemporaryDirectory()
         self.csv_path = os.path.join(self.temp_dir.name, "raw.csv")
         self.processed_path = os.path.join(self.temp_dir.name, "processed", "clean.csv")
         self.charts_dir = os.path.join(self.temp_dir.name, "charts")
         self.exports_dir = os.path.join(self.temp_dir.name, "exports")
 
-        self.database = DatabaseManager(":memory:")
-        connection = self.database.connect()
-        self.database.create_tables()
+        self.dataset_id = self.make_dataset()
         self.load_sample_rows()
-        self.repository = BasketRepository(connection)
+        self.repository = BasketRepository(self.connection, self.dataset_id)
         self.analytics = BasketAnalytics(self.repository, ItemGraph())
 
     def load_sample_rows(self):
         """Fill the database; EmptyInterfaceTestCase leaves it empty instead."""
-        self.database.insert_cleaned_data(make_cleaned(SAMPLE_ROWS))
+        self.database.insert_cleaned_data(make_cleaned(SAMPLE_ROWS), self.dataset_id)
 
     def tearDown(self):
-        self.database.close()
         self.temp_dir.cleanup()
 
     def make_ui(self, answers):
@@ -102,7 +100,7 @@ class InterfaceTestCase(unittest.TestCase):
 
 
 class EmptyInterfaceTestCase(InterfaceTestCase):
-    """The same services on a database with tables but no rows."""
+    """The same services on an empty dataset."""
 
     def load_sample_rows(self):
         pass
@@ -141,6 +139,23 @@ class TestInputChecks(InterfaceTestCase):
         with self.assertLogs("src.user_interface", level="WARNING"):
             self.assertEqual(ui.ask_int("Number: ", 1, 100), 100)
         self.assertIn("Please type a number from 1 to 100.", console.lines)
+
+    def test_member_number_too_large_for_database_asked_again(self):
+        # 2147483648 does not fit PostgreSQL's INTEGER: adding a basket for it raised
+        # NumericValueOutOfRange, which is not a ValueError, so the menu crashed.
+        answers = ["2147483648", "3000", "01-05-2015", "eggs", "1", ""]
+        ui, console = self.make_ui(answers)
+        with self.assertLogs("src.user_interface", level="WARNING"):
+            ui.add_basket()
+        self.assertIn("Please type a number from 1 to 2147483647.", console.lines)
+        self.assertIn("Added basket 5:", console.lines)
+
+    def test_huge_quantity_asked_again(self):
+        ui, console = self.make_ui(["1", "eggs", "1001", "2"])
+        with self.assertLogs("src.user_interface", level="WARNING"):
+            ui.add_item_to_basket()
+        self.assertIn("Please type a number from 1 to 1000.", console.lines)
+        self.assertIn("Added 2 x eggs to basket 1.", console.lines)
 
     def test_ask_date_refuses_wrong_format_and_impossible_date(self):
         ui, console = self.make_ui(["2015-07-21", "31-02-2015", "today", "21-07-2015"])
@@ -334,7 +349,7 @@ class TestViewAndSearch(InterfaceTestCase):
 
     def test_long_result_is_cut_and_says_how_many_are_left(self):
         ui, console = self.make_ui([])
-        records = [(1, 1000, "2015-03-15", "bread", 1)] * 25
+        records = [(1, 1000, date(2015, 3, 15), "bread", 1)] * 25
         ui.show_records(records, 20)
         # Header, 20 rows and the "more" line.
         self.assertEqual(len(console.lines), 22)
@@ -381,7 +396,7 @@ class TestBaskets(InterfaceTestCase):
         self.assertEqual(len(console.lines) - console.lines.index("Added basket 5:"), 4)
         self.assertEqual(
             self.repository.get_basket(5),
-            [(5, 3000, "2015-05-01", "bread", 3), (5, 3000, "2015-05-01", "eggs", 1)],
+            [(5, 3000, date(2015, 5, 1), "bread", 3), (5, 3000, date(2015, 5, 1), "eggs", 1)],
         )
 
     def test_add_basket_skips_unknown_item(self):
@@ -433,7 +448,7 @@ class TestBaskets(InterfaceTestCase):
         ui, console = self.make_ui(["4", "10-04-2015"])
         ui.change_basket_date()
         self.assertIn("Basket 4 moved to 10-04-2015.", console.lines)
-        self.assertEqual(self.repository.get_basket(4)[0][2], "2015-04-10")
+        self.assertEqual(self.repository.get_basket(4)[0][2], date(2015, 4, 10))
 
     def test_change_quantity_of_item_not_in_basket(self):
         ui, console = self.make_ui(["4", "bread", "2"])

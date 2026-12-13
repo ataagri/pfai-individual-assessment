@@ -7,7 +7,8 @@ the supermarket basket dataset. The full brief is in `course_materials/`.
 **Phase 1 (done):** command-line app on SQLite. **Phase 2 (agreed 2026-12-13, in progress):**
 PostgreSQL, Docker, a Streamlit app alongside the CLI, Cognito sign-up and login, per-user
 datasets, deployment to Amazon Lightsail. Sections below marked *phase 2 target* describe
-where the code is going, not where it is; until session 11 is done the code is still SQLite.
+where the code is going, not where it is. Since session 11 (2026-12-13) the database is
+PostgreSQL, run with Docker.
 
 ## The three rules that matter most
 
@@ -44,12 +45,16 @@ where the code is going, not where it is; until session 11 is done the code is s
   `sort_values` sorts the result, and a page is a row slice of that DataFrame (`iloc`).
   Never put a user's choice into `ORDER BY`.
 - **Basket identifier**: do not glue member and date into a text key like `"1808_2015-07-21"`.
-  Use an integer `basket_id` (SQLite `INTEGER PRIMARY KEY`) with `UNIQUE(member_id,
-  basket_date)`, or pandas `groupby(["Member_number", "Date"]).ngroup()`.
+  Use an integer `basket_id` (an identity column) with `UNIQUE(dataset_id, member_id,
+  basket_date)`, or pandas `groupby(["Member_number", "Date"]).ngroup()`. To match rows to
+  database ids, key a dict by the `(member_id, basket_date)` tuple.
 - **Dates**: convert once with `pd.to_datetime(..., format="%d-%m-%Y")`. Filter by comparing
   date values, never by slicing date text.
 - **Item names**: the only allowed text cleaning is in `DataCleaner`, one call:
-  `.str.strip().str.lower()`, to detect inconsistent item names. Nowhere else.
+  `.str.strip().str.lower()`, to detect inconsistent item names. Nowhere else. In SQL a
+  typed name is compared as `item_name = lower(%s)` (stored names are already lower case);
+  this replaces SQLite's `COLLATE NOCASE`, changes how the value is compared, not the SQL
+  text, and still uses the `UNIQUE (dataset_id, item_name)` index.
 - **Sign-up email domain**: the one other exception. The Cognito pre sign-up Lambda checks
   that the address ends in an allowed Warwick domain, listed in a fixed tuple. Cognito then
   verifies the address with a code, which proves the user owns it. The app itself never
@@ -76,7 +81,7 @@ report explains this choice.
 ## Tech stack (do not add more)
 
 - Python 3, standard library first: `csv`, `logging`, `unittest`, `heapq`, `collections`,
-  `datetime`, `json`, `os`, `statistics` (`sqlite3` until session 11)
+  `datetime`, `json`, `os`, `statistics`
 - Third party, listed in `requirements.txt`: `pandas` (loading and cleaning), `matplotlib`
   (charts), and from phase 2 `psycopg[binary]` (PostgreSQL driver, version 3), `streamlit`
   (web app) and `Authlib` (needed by Streamlit's `st.login()`)
@@ -93,14 +98,15 @@ requirements.txt           third-party packages (see Tech stack)
 main.py                    entry point: builds the objects, starts the command-line menu
 streamlit_app.py           entry point for the Streamlit app (phase 2)
 config.json                file paths and settings, never secrets (extension feature)
-Dockerfile                 one image for the app, the CLI and the tests (phase 2)
-docker-compose.yml         services app and db for local runs and tests (phase 2)
+Dockerfile                 one image for the app, the CLI and the tests
+docker-compose.yml         services app and db for local runs and tests
+db/init/                   SQL run once when the db volume is new: creates the test database
 .streamlit/secrets.toml    Cognito client settings; gitignored, never committed (phase 2)
 deploy/                    pre sign-up Lambda and Lightsail deployment notes (phase 2)
 src/                       one class per module (see table below)
-tests/                     unittest tests, test_<module>.py
+tests/                     unittest tests, test_<module>.py; postgres_test_case.py base class
 data/raw/                  original CSV, never edited
-data/processed/            cleaned CSV and supermarket.db
+data/processed/            cleaned CSV
 outputs/charts/            PNG charts
 outputs/exports/           CSV exports of filtered data and reports
 outputs/logs/              activity log
@@ -117,8 +123,8 @@ course_materials/          brief, rubric, lecture slides, read-only
 |---|---|---|
 | `data_loader.py` | `DataLoader` | Read the CSV, check the required columns exist |
 | `data_cleaner.py` | `DataCleaner` | Missing values, duplicates, dates, item names, basket id |
-| `database_manager.py` | `DatabaseManager` | Connect, create tables and indexes, insert cleaned data |
-| `basket_repository.py` | `BasketRepository` | All SQL queries: search, filters, CRUD, summaries |
+| `database_manager.py` | `DatabaseManager` | Connect, create tables and indexes, load cleaned data into a dataset |
+| `basket_repository.py` | `BasketRepository` | All SQL queries on one dataset: search, filters, CRUD, summaries |
 | `basket_analytics.py` | `BasketAnalytics` | Statistics and insights built on the repository |
 | `item_graph.py` | `ItemGraph` | The advanced data structure and its algorithms |
 | `visualisation_service.py` | `VisualisationService` | matplotlib charts saved to `outputs/charts/` |
@@ -126,8 +132,8 @@ course_materials/          brief, rubric, lecture slides, read-only
 | `config_loader.py` | `load_config()` (function) | Read `config.json`, check required keys exist |
 | `activity_logger.py` | `ActivityLogger` | Set up `logging` to `outputs/logs/activity.log` |
 | `user_interface.py` | `UserInterface` | Command-line menu, input validation |
-| `dataset_manager.py` | `DatasetManager` | *Phase 2:* create a dataset from the sample or an upload, list a user's datasets |
-| `account_service.py` | `AccountService` | *Phase 2:* find or create the user row from Cognito's `sub`, record onboarding |
+| `dataset_manager.py` | `DatasetManager` | Create and list a user's datasets; *session 15:* from the sample or an upload |
+| `account_service.py` | `AccountService` | Find or create the user row from Cognito's `sub` (or the local user); *session 15:* record onboarding |
 | `web_interface.py` | `WebInterface` | *Phase 2:* Streamlit pages, filters, paging, sorting, forms |
 
 `main.py` and `streamlit_app.py` create these objects and pass them into each other
@@ -135,7 +141,7 @@ course_materials/          brief, rubric, lecture slides, read-only
 contains SQL or analysis code. Change this table if the design changes, so it always matches
 the code.
 
-## Database schema, phase 2 target (PostgreSQL)
+## Database schema (PostgreSQL, since session 11)
 
 Every data table belongs to a dataset, and a dataset belongs to a user. Member numbers and
 item names are only unique inside one dataset.
@@ -159,40 +165,40 @@ baskets(basket_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
         UNIQUE (dataset_id, member_id, basket_date))
 basket_items(basket_item_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
              basket_id BIGINT NOT NULL REFERENCES baskets ON DELETE CASCADE,
-             item_id BIGINT NOT NULL REFERENCES items,
+             item_id BIGINT NOT NULL REFERENCES items ON DELETE CASCADE,
              quantity INTEGER NOT NULL DEFAULT 1 CHECK (quantity > 0),
              UNIQUE (basket_id, item_id))
 ```
 Index `idx_baskets_dataset_date` on `baskets(dataset_id, basket_date)` and
 `idx_basket_items_item` on `basket_items(item_id)`; `UNIQUE(dataset_id, member_id,
-basket_date)` serves member searches. Re-check all three with `EXPLAIN` in session 11.
+basket_date)` serves member searches. Checked with `EXPLAIN ANALYZE` on the real data
+(2026-12-13): all three are used. The 167-row `items` table is read with a sequential scan
+by the planner's choice (one 16 kB page); its UNIQUE index is usable.
+`basket_items.item_id` cascades because deleting a dataset reaches `basket_items` through
+`items` as well as `baskets`; without it the delete is refused (found by a test).
 
 - **Every query filters by `dataset_id`**, and every query that takes a `basket_id` from the
   user also checks the basket's `dataset_id`, so a guessed id from another user's dataset
   matches nothing. `basket_items` has no `dataset_id` of its own; reach it through `baskets`.
 - `onboarded_at` is `NULL` until the user makes the one-time sample-or-upload choice
   (M46). The choice is shown only while it is `NULL`.
-- Dates are real `DATE` values; psycopg converts to and from `datetime.date`.
+- Dates are real `DATE` values; psycopg converts to and from `datetime.date`. Format a
+  date with `.isoformat()` before a format spec: `f"{day:<11}"` is read as `strftime`.
 - Foreign keys are always enforced in PostgreSQL; no `PRAGMA` is needed.
+- The connection runs in **autocommit** mode and changes are grouped with
+  `with connection.transaction():`. Without autocommit the first SELECT opens a
+  transaction that is never committed, and later changes are lost.
+- Identity ids have gaps (a refused insert uses up a number); never assume the next id.
+- The CLI uses the local user (`AccountService.get_local_user()`) and its first dataset,
+  created empty on the first run and filled from the CSV (`main.find_local_dataset`).
+- `member_id` and `quantity` are `INTEGER`: the menu caps typed numbers
+  (`LARGEST_ID`, `LARGEST_QUANTITY`), because an out-of-range value raises
+  `NumericValueOutOfRange`, which is not a `ValueError`.
 
-## Database schema, phase 1 (SQLite, `data/processed/supermarket.db`)
+## Database schema, phase 1 (SQLite, replaced in session 11)
 
-```
-members(member_id INTEGER PRIMARY KEY)
-items(item_id INTEGER PRIMARY KEY, item_name TEXT UNIQUE NOT NULL)
-baskets(basket_id INTEGER PRIMARY KEY, member_id INTEGER NOT NULL REFERENCES members,
-        basket_date TEXT NOT NULL, UNIQUE(member_id, basket_date))
-basket_items(basket_item_id INTEGER PRIMARY KEY, basket_id INTEGER NOT NULL REFERENCES baskets,
-             item_id INTEGER NOT NULL REFERENCES items, quantity INTEGER NOT NULL DEFAULT 1,
-             UNIQUE(basket_id, item_id))
-```
-Indexes `idx_baskets_date` on `baskets(basket_date)` and `idx_basket_items_item` on
-`basket_items(item_id)`. No separate `baskets(member_id)` index: the automatic index from
-`UNIQUE(member_id, basket_date)` already serves member searches (checked with
-`EXPLAIN QUERY PLAN`, 2026-12-12). `UNIQUE(basket_id, item_id)` keeps one row per item per
-basket, so a repeat purchase is always a `quantity`, and indexes basket lookups.
-Run `PRAGMA foreign_keys = ON` on every connection. Store dates as ISO `YYYY-MM-DD` text,
-produced by pandas or `date.isoformat()`, so they sort and compare correctly.
+Four tables without users or datasets, dates as ISO text. The full DDL and its `EXPLAIN
+QUERY PLAN` results are kept in `report/notes/appendix.md` (Appendix A and B) for the report.
 
 ## Data structure and algorithm
 
@@ -228,7 +234,7 @@ insights, "common item combinations" and "customers who bought this also bought"
 - **Secrets**: the database URL comes from the `DATABASE_URL` environment variable and the
   Cognito settings from `.streamlit/secrets.toml`. Never in `config.json`, code, logs or git.
 - **Errors**: catch the specific exception you can handle (`FileNotFoundError`,
-  `ValueError`, `sqlite3.IntegrityError`), keep `try` blocks small, log it, show the user a
+  `ValueError`, `psycopg.errors.UniqueViolation`), keep `try` blocks small, log it, show the user a
   clear message. Never `except: pass`. Invalid menu input must never crash the program.
 - **Paths**: read them from `config.json`; no hard-coded paths scattered in classes.
 - **Comments** explain *why*, not *what*.
@@ -238,19 +244,17 @@ insights, "common item combinations" and "customers who bought this also bought"
 
 - `unittest` only (the Week 3 testing lecture). One file per module: `tests/test_<module>.py`.
 - Test with small hand-made DataFrames, never the real CSV or the real database.
-- Database tests: phase 1 uses an in-memory SQLite database (`sqlite3.connect(":memory:")`).
-  From session 11 they use the test PostgreSQL database from `TEST_DATABASE_URL`; each test
-  creates its tables inside a transaction and `tearDown` rolls it back, so every test starts
-  empty. `DataCleaner`, `ItemGraph` and other non-database tests need no database.
+- Database tests subclass `tests/postgres_test_case.PostgresTestCase`: it connects to the
+  test database from `TEST_DATABASE_URL`, runs `BEGIN`, creates the tables, and rolls back
+  after the test, so every test starts empty with ids from 1. Code under test that uses
+  `connection.transaction()` gets a savepoint inside that transaction. Without
+  `TEST_DATABASE_URL` these tests are skipped. `DataCleaner`, `ItemGraph` and other
+  non-database tests need no database.
 - Cover the normal case, edge cases (empty input, one row, unknown member or item, invalid
   date) and the failure case (the right exception is raised).
 - **Isolation (M48)**: every repository query has a test that puts data in two users'
   datasets and checks that one user's call never returns or changes the other's rows.
-- Run all tests from the project root:
-  ```bash
-  python3 -m unittest discover -s tests -v
-  ```
-  From session 11, inside Docker:
+- Run all tests inside Docker (this sets `TEST_DATABASE_URL`):
   ```bash
   docker compose run --rm app python -m unittest discover -s tests -v
   ```
@@ -258,12 +262,10 @@ insights, "common item combinations" and "customers who bought this also bought"
 
 ## Running the app
 
-Phase 1:
+Command-line app (since session 11):
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-python3 main.py
+docker compose build
+docker compose run --rm app python main.py
 ```
 
 Phase 2 target (Streamlit on http://localhost:8501, CLI in the same image):

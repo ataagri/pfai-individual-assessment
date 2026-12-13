@@ -76,13 +76,13 @@ The brief requires M1–M34. M35–M49 are the phase 2 scope the student committ
 - [x] M10 Add, update and delete a basket record
 - [x] M11 Summary queries (counts, top items, top members)
 - [x] M12 All queries use placeholders (no string-built SQL)
-- [ ] M35 Docker: `Dockerfile` and `docker-compose.yml` (services `app` and `db`); the
+- [x] M35 Docker: `Dockerfile` and `docker-compose.yml` (services `app` and `db`); the
       Streamlit app, the CLI and the tests all run from the same image
-- [ ] M36 Move from SQLite to PostgreSQL (psycopg 3): identity keys, real `DATE` column,
+- [x] M36 Move from SQLite to PostgreSQL (psycopg 3): identity keys, real `DATE` column,
       indexes re-checked with `EXPLAIN`
-- [ ] M37 Tables `users` and `datasets`; every data table belongs to a dataset and every
+- [x] M37 Tables `users` and `datasets`; every data table belongs to a dataset and every
       query filters by `dataset_id`, CRUD included. The CLI uses one local user.
-- [ ] M38 Port all database tests to a test PostgreSQL database; each test runs in a
+- [x] M38 Port all database tests to a test PostgreSQL database; each test runs in a
       transaction that is rolled back
 
 ### Data structure and algorithm
@@ -127,7 +127,8 @@ The brief requires M1–M34. M35–M49 are the phase 2 scope the student committ
 - [ ] M47 Upload a CSV as a new dataset, checked by `DataLoader` and cleaned by
       `DataCleaner`; clear message when it is rejected
 - [ ] M48 Isolation: a user only ever sees their own datasets; a test for every query
-      proves user A cannot read or change user B's data
+      proves user A cannot read or change user B's data (repository part done in
+      session 11: `TestDatasetIsolation`; login and upload parts remain)
 
 ### Deployment
 - [ ] M49 Deploy to Amazon Lightsail: container service (Micro, one node) and managed
@@ -137,11 +138,12 @@ The brief requires M1–M34. M35–M49 are the phase 2 scope the student committ
 - [x] M25 Handle invalid inputs without crashing
 - [x] M26 Export filtered data to CSV
 - [x] M27 Unit tests (`unittest`)
-- [x] M28 README with installation and run instructions (update for Docker and Streamlit)
+- [x] M28 README with installation and run instructions (Docker done in session 11;
+      update for Streamlit in session 14)
 
 ### Deliverables
 - [ ] M29 Screenshots of the system running (Streamlit app and CLI)
-- [x] M30 Example SQL queries with their output (redo on PostgreSQL in session 11)
+- [x] M30 Example SQL queries with their output (redone on PostgreSQL in session 11)
 - [ ] M31 Reflective report, 10 sections, max 2,800 words
 
 ## Should have

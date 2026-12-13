@@ -17,7 +17,6 @@ class TestLoadConfig(unittest.TestCase):
         self.valid_config = {
             "raw_csv": "data/raw/test.csv",
             "processed_csv": "data/processed/test.csv",
-            "database": "data/processed/test.db",
             "charts_dir": "outputs/charts",
             "exports_dir": "outputs/exports",
             "log_file": "outputs/logs/test.log",
@@ -48,14 +47,14 @@ class TestLoadConfig(unittest.TestCase):
             load_config(self.config_path)
 
     def test_missing_key_raises_value_error_naming_it(self):
-        del self.valid_config["database"]
+        del self.valid_config["exports_dir"]
         self.write_config(json.dumps(self.valid_config))
         with self.assertRaises(ValueError) as context:
             load_config(self.config_path)
-        self.assertIn("database", str(context.exception))
+        self.assertIn("exports_dir", str(context.exception))
 
     def test_json_list_instead_of_object_raises_value_error(self):
-        self.write_config(json.dumps(["raw_csv", "database"]))
+        self.write_config(json.dumps(["raw_csv", "exports_dir"]))
         with self.assertRaises(ValueError):
             load_config(self.config_path)
 
@@ -65,6 +64,12 @@ class TestLoadConfig(unittest.TestCase):
         config = load_config(os.path.join(project_root, "config.json"))
         for key in REQUIRED_KEYS:
             self.assertIn(key, config)
+
+    def test_project_config_file_holds_no_database_address(self):
+        # The database URL carries a password, so it must come from DATABASE_URL.
+        project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        config = load_config(os.path.join(project_root, "config.json"))
+        self.assertNotIn("database", config)
 
 
 if __name__ == "__main__":

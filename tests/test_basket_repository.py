@@ -6,7 +6,7 @@ from datetime import date, datetime
 import pandas as pd
 
 from src.basket_repository import BasketRepository
-from src.database_manager import DatabaseManager
+from tests.postgres_test_case import PostgresTestCase
 
 
 def make_cleaned(rows):
@@ -18,6 +18,7 @@ def make_cleaned(rows):
 
 
 # Member 1000 has two baskets, member 1808 one. Whole milk is bought 3 times in 2 baskets.
+# Loaded into a fresh table, the baskets get ids 1, 2 and 3.
 SAMPLE_ROWS = [
     (1, 1000, "2015-03-15", "sausage", 1),
     (1, 1000, "2015-03-15", "whole milk", 2),
@@ -26,22 +27,14 @@ SAMPLE_ROWS = [
 ]
 
 
-class RepositoryTestCase(unittest.TestCase):
-    """Load SAMPLE_ROWS into an in-memory database and give each test a repository."""
+class RepositoryTestCase(PostgresTestCase):
+    """Load SAMPLE_ROWS into a new dataset and give each test a repository on it."""
 
     def setUp(self):
-        self.database = DatabaseManager(":memory:")
-        self.connection = self.database.connect()
-        self.database.create_tables()
-        self.database.insert_cleaned_data(make_cleaned(SAMPLE_ROWS))
-        self.repository = BasketRepository(self.connection)
-
-    def tearDown(self):
-        self.database.close()
-
-    def count(self, query):
-        """Return the single number a COUNT query gives."""
-        return self.connection.execute(query).fetchone()[0]
+        super().setUp()
+        self.dataset_id = self.make_dataset()
+        self.database.insert_cleaned_data(make_cleaned(SAMPLE_ROWS), self.dataset_id)
+        self.repository = BasketRepository(self.connection, self.dataset_id)
 
 
 class TestRetrieve(RepositoryTestCase):
@@ -50,8 +43,8 @@ class TestRetrieve(RepositoryTestCase):
     def test_get_records_in_date_order(self):
         records = self.repository.get_records(10)
         self.assertEqual(len(records), 4)
-        self.assertEqual(records[0], (1, 1000, "2015-03-15", "sausage", 1))
-        self.assertEqual(records[-1], (2, 1000, "2015-11-25", "whole milk", 1))
+        self.assertEqual(records[0], (1, 1000, date(2015, 3, 15), "sausage", 1))
+        self.assertEqual(records[-1], (2, 1000, date(2015, 11, 25), "whole milk", 1))
 
     def test_get_records_respects_limit(self):
         self.assertEqual(len(self.repository.get_records(2)), 2)
@@ -61,7 +54,7 @@ class TestRetrieve(RepositoryTestCase):
             self.repository.get_records(0)
 
     def test_negative_limit_refused(self):
-        # SQLite would read LIMIT -1 as "every row".
+        # A clear ValueError, not PostgreSQL's own error about LIMIT.
         with self.assertRaises(ValueError):
             self.repository.get_records(-1)
 
@@ -69,7 +62,10 @@ class TestRetrieve(RepositoryTestCase):
         records = self.repository.get_basket(1)
         self.assertEqual(
             records,
-            [(1, 1000, "2015-03-15", "sausage", 1), (1, 1000, "2015-03-15", "whole milk", 2)],
+            [
+                (1, 1000, date(2015, 3, 15), "sausage", 1),
+                (1, 1000, date(2015, 3, 15), "whole milk", 2),
+            ],
         )
 
     def test_get_unknown_basket_is_empty(self):
@@ -113,7 +109,7 @@ class TestSearch(RepositoryTestCase):
 
     def test_find_by_date(self):
         records = self.repository.find_by_date(date(2015, 7, 21))
-        self.assertEqual(records, [(3, 1808, "2015-07-21", "tropical fruit", 1)])
+        self.assertEqual(records, [(3, 1808, date(2015, 7, 21), "tropical fruit", 1)])
 
     def test_find_by_date_with_no_baskets(self):
         self.assertEqual(self.repository.find_by_date(date(2015, 1, 1)), [])
@@ -135,8 +131,9 @@ class TestSearch(RepositoryTestCase):
             self.repository.find_by_date(datetime(2015, 7, 21, 0, 0))
 
     def test_search_input_cannot_inject_sql(self):
-        # With string-built SQL this would match every row; as a ? value it is just a name.
+        # With string-built SQL this would match every row; as a %s value it is just a name.
         self.assertEqual(self.repository.find_by_item("x' OR '1'='1"), [])
+        self.assertEqual(self.repository.find_by_item("x'; DROP TABLE items; --"), [])
         self.assertEqual(self.count("SELECT COUNT(*) FROM items"), 3)
 
 
@@ -147,7 +144,7 @@ class TestAddBasket(RepositoryTestCase):
         basket_id = self.repository.add_basket(1808, date(2015, 8, 1), {"sausage": 2})
         self.assertEqual(basket_id, 4)
         self.assertEqual(
-            self.repository.get_basket(basket_id), [(4, 1808, "2015-08-01", "sausage", 2)]
+            self.repository.get_basket(basket_id), [(4, 1808, date(2015, 8, 1), "sausage", 2)]
         )
 
     def test_add_basket_for_new_member(self):
@@ -210,7 +207,7 @@ class TestUpdate(RepositoryTestCase):
 
     def test_update_date(self):
         self.assertTrue(self.repository.update_basket_date(3, date(2015, 7, 22)))
-        self.assertEqual(self.repository.get_basket(3)[0][2], "2015-07-22")
+        self.assertEqual(self.repository.get_basket(3)[0][2], date(2015, 7, 22))
 
     def test_update_date_of_unknown_basket(self):
         self.assertFalse(self.repository.update_basket_date(999, date(2015, 7, 22)))
@@ -220,7 +217,7 @@ class TestUpdate(RepositoryTestCase):
         with self.assertLogs("src.basket_repository", level="WARNING"):
             with self.assertRaises(ValueError):
                 self.repository.update_basket_date(2, date(2015, 3, 15))
-        self.assertEqual(self.repository.get_basket(2)[0][2], "2015-11-25")
+        self.assertEqual(self.repository.get_basket(2)[0][2], date(2015, 11, 25))
 
     def test_update_quantity(self):
         self.assertTrue(self.repository.update_item_quantity(1, "whole milk", 5))
@@ -243,7 +240,9 @@ class TestDelete(RepositoryTestCase):
 
     def test_remove_item(self):
         self.assertTrue(self.repository.remove_item_from_basket(1, "sausage"))
-        self.assertEqual(self.repository.get_basket(1), [(1, 1000, "2015-03-15", "whole milk", 2)])
+        self.assertEqual(
+            self.repository.get_basket(1), [(1, 1000, date(2015, 3, 15), "whole milk", 2)]
+        )
 
     def test_remove_item_not_in_basket(self):
         self.assertFalse(self.repository.remove_item_from_basket(3, "sausage"))
@@ -275,12 +274,8 @@ class TestSummaries(RepositoryTestCase):
             {"members": 2, "items": 3, "baskets": 3, "basket_items": 4, "purchases": 5},
         )
 
-    def test_totals_on_empty_database(self):
-        database = DatabaseManager(":memory:")
-        connection = database.connect()
-        database.create_tables()
-        totals = BasketRepository(connection).get_totals()
-        database.close()
+    def test_totals_on_empty_dataset(self):
+        totals = BasketRepository(self.connection, self.make_dataset("new-user")).get_totals()
         self.assertEqual(
             totals, {"members": 0, "items": 0, "baskets": 0, "basket_items": 0, "purchases": 0}
         )
@@ -352,8 +347,124 @@ class TestAnalyticsQueries(RepositoryTestCase):
         self.repository.add_basket(2000, date(2015, 3, 15), {"sausage": 1})
         self.assertEqual(
             self.repository.get_daily_basket_counts(),
-            [("2015-03-15", 2), ("2015-07-21", 1), ("2015-11-25", 1)],
+            [(date(2015, 3, 15), 2), (date(2015, 7, 21), 1), (date(2015, 11, 25), 1)],
         )
+
+
+# A second user's dataset. Member 1000 and whole milk exist in both datasets; flour and
+# member 3000 only here. Loaded after SAMPLE_ROWS, its baskets get ids 4 and 5.
+OTHER_ROWS = [
+    (1, 1000, "2015-03-15", "whole milk", 5),
+    (1, 1000, "2015-03-15", "flour", 1),
+    (2, 3000, "2014-01-01", "flour", 2),
+]
+
+
+class TestDatasetIsolation(RepositoryTestCase):
+    """M37: every query sees and changes only its own dataset.
+
+    Each test runs a method on the sample dataset (self.repository) and checks that
+    nothing of the other dataset is returned or changed.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.other_id = self.make_dataset("other-user")
+        self.database.insert_cleaned_data(make_cleaned(OTHER_ROWS), self.other_id)
+        self.other = BasketRepository(self.connection, self.other_id)
+        self.other_totals = self.other.get_totals()
+
+    def tearDown(self):
+        # Whatever the test did through self.repository, the other dataset is unchanged.
+        self.assertEqual(self.other.get_totals(), self.other_totals)
+        milk = (4, 1000, date(2015, 3, 15), "whole milk", 5)
+        self.assertEqual(self.other.get_basket(4)[1], milk)
+
+    def test_other_baskets_have_ids_4_and_5(self):
+        self.assertEqual([record[0] for record in self.other.get_records(10)], [5, 4, 4])
+
+    def test_get_records(self):
+        self.assertEqual({record[0] for record in self.repository.get_records(100)}, {1, 2, 3})
+
+    def test_get_basket(self):
+        self.assertEqual(self.repository.get_basket(4), [])
+
+    def test_get_basket_item_names(self):
+        basket_ids = {row[0] for row in self.repository.get_basket_item_names()}
+        self.assertEqual(basket_ids, {1, 2, 3})
+
+    def test_find_by_member_in_both_datasets(self):
+        self.assertEqual([record[0] for record in self.repository.find_by_member(1000)], [1, 1, 2])
+
+    def test_find_by_member_of_other_dataset(self):
+        self.assertEqual(self.repository.find_by_member(3000), [])
+
+    def test_find_by_item_in_both_datasets(self):
+        self.assertEqual([record[0] for record in self.repository.find_by_item("whole milk")], [1, 2])
+
+    def test_find_by_item_of_other_dataset(self):
+        self.assertIsNone(self.repository.get_item_id("flour"))
+        self.assertEqual(self.repository.find_by_item("flour"), [])
+
+    def test_find_by_date(self):
+        self.assertEqual(len(self.repository.find_by_date(date(2015, 3, 15))), 2)
+        self.assertEqual(self.repository.find_by_date(date(2014, 1, 1)), [])
+
+    def test_find_by_date_range(self):
+        records = self.repository.find_by_date_range(date(2014, 1, 1), date(2015, 12, 31))
+        self.assertEqual({record[0] for record in records}, {1, 2, 3})
+
+    def test_add_basket_same_member_and_day_as_other_dataset(self):
+        basket_id = self.repository.add_basket(3000, date(2014, 1, 1), {"sausage": 1})
+        self.assertEqual(basket_id, 6)
+
+    def test_add_basket_with_other_datasets_item_refused(self):
+        with self.assertRaises(ValueError):
+            self.repository.add_basket(1808, date(2015, 8, 1), {"flour": 1})
+
+    def test_add_item_to_other_basket(self):
+        self.assertFalse(self.repository.add_item_to_basket(4, "whole milk", 1))
+
+    def test_update_date_of_other_basket(self):
+        self.assertFalse(self.repository.update_basket_date(4, date(2015, 3, 16)))
+        self.assertEqual(self.other.get_basket(4)[0][2], date(2015, 3, 15))
+
+    def test_update_quantity_in_other_basket(self):
+        self.assertFalse(self.repository.update_item_quantity(4, "whole milk", 9))
+
+    def test_remove_item_from_other_basket(self):
+        self.assertFalse(self.repository.remove_item_from_basket(4, "whole milk"))
+
+    def test_delete_other_basket(self):
+        self.assertFalse(self.repository.delete_basket(4))
+
+    def test_totals(self):
+        self.assertEqual(
+            self.repository.get_totals(),
+            {"members": 2, "items": 3, "baskets": 3, "basket_items": 4, "purchases": 5},
+        )
+
+    def test_top_and_bottom_items(self):
+        self.assertEqual(self.repository.top_items(1), [("whole milk", 3, 2)])
+        names = [row[0] for row in self.repository.bottom_items(10)]
+        self.assertEqual(names, ["sausage", "tropical fruit", "whole milk"])
+
+    def test_item_basket_count(self):
+        self.assertEqual(self.repository.get_item_basket_count("whole milk"), ("whole milk", 2))
+        self.assertIsNone(self.repository.get_item_basket_count("flour"))
+
+    def test_member_activity(self):
+        self.assertEqual(self.repository.get_member_activity(), [(1000, 2, 4), (1808, 1, 1)])
+
+    def test_basket_sizes(self):
+        self.assertEqual(self.repository.get_basket_sizes(), [3, 1, 1])
+
+    def test_daily_basket_counts(self):
+        days = [row[0] for row in self.repository.get_daily_basket_counts()]
+        self.assertEqual(days, [date(2015, 3, 15), date(2015, 7, 21), date(2015, 11, 25)])
+
+    def test_top_members(self):
+        self.assertEqual(self.repository.top_members(5), [(1000, 2, 4), (1808, 1, 1)])
 
 
 if __name__ == "__main__":

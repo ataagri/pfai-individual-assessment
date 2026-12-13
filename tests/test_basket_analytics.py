@@ -7,8 +7,8 @@ import pandas as pd
 
 from src.basket_analytics import BasketAnalytics
 from src.basket_repository import BasketRepository
-from src.database_manager import DatabaseManager
 from src.item_graph import ItemGraph
+from tests.postgres_test_case import PostgresTestCase
 
 
 def make_cleaned(rows):
@@ -34,32 +34,24 @@ SAMPLE_ROWS = [
 ]
 
 
-class AnalyticsTestCase(unittest.TestCase):
-    """Load SAMPLE_ROWS into an in-memory database and give each test an analytics object."""
+class AnalyticsTestCase(PostgresTestCase):
+    """Load SAMPLE_ROWS into a new dataset and give each test an analytics object."""
 
     def setUp(self):
-        self.database = DatabaseManager(":memory:")
-        connection = self.database.connect()
-        self.database.create_tables()
-        self.database.insert_cleaned_data(make_cleaned(SAMPLE_ROWS))
-        self.repository = BasketRepository(connection)
+        super().setUp()
+        dataset_id = self.make_dataset()
+        self.database.insert_cleaned_data(make_cleaned(SAMPLE_ROWS), dataset_id)
+        self.repository = BasketRepository(self.connection, dataset_id)
         self.analytics = BasketAnalytics(self.repository, ItemGraph())
 
-    def tearDown(self):
-        self.database.close()
 
-
-class EmptyAnalyticsTestCase(unittest.TestCase):
-    """Give each test an analytics object on a database with tables but no rows."""
+class EmptyAnalyticsTestCase(PostgresTestCase):
+    """Give each test an analytics object on an empty dataset."""
 
     def setUp(self):
-        self.database = DatabaseManager(":memory:")
-        connection = self.database.connect()
-        self.database.create_tables()
-        self.analytics = BasketAnalytics(BasketRepository(connection), ItemGraph())
-
-    def tearDown(self):
-        self.database.close()
+        super().setUp()
+        repository = BasketRepository(self.connection, self.make_dataset())
+        self.analytics = BasketAnalytics(repository, ItemGraph())
 
 
 class TestTotalsItemsMembers(AnalyticsTestCase):

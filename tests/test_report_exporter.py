@@ -7,7 +7,6 @@ import unittest
 from datetime import date
 
 from src.basket_repository import RECORD_COLUMNS, BasketRepository
-from src.database_manager import DatabaseManager
 from src.report_exporter import (
     DATE_RANGE_EXPORT_FILE,
     ITEM_EXPORT_FILE,
@@ -16,14 +15,15 @@ from src.report_exporter import (
 )
 
 # Only the data is imported: importing a TestCase class would run its tests twice.
+from tests.postgres_test_case import PostgresTestCase
 from tests.test_basket_analytics import SAMPLE_ROWS, make_cleaned
 
 HEADER = list(RECORD_COLUMNS)
 
 # Two records in RECORD_COLUMNS order, as a search returns them.
 RECORDS = [
-    (1, 1000, "2015-03-15", "whole milk", 2),
-    (1, 1000, "2015-03-15", "bread", 1),
+    (1, 1000, date(2015, 3, 15), "whole milk", 2),
+    (1, 1000, date(2015, 3, 15), "bread", 1),
 ]
 
 
@@ -73,7 +73,7 @@ class TestExportRecords(ExporterTestCase):
         self.assertEqual(len(read_csv(path)), 2)
 
     def test_name_with_comma_and_quote_stays_one_value(self):
-        records = [(5, 2000, "2015-04-02", 'salt, "sea"', 1)]
+        records = [(5, 2000, date(2015, 4, 2), 'salt, "sea"', 1)]
         path = self.exporter.export_records(records, ITEM_EXPORT_FILE)
         self.assertEqual(read_csv(path)[1][3], 'salt, "sea"')
 
@@ -132,20 +132,17 @@ class TestWriteCsv(ExporterTestCase):
         self.assertEqual(read_csv(path), [["item_name", "purchases"]])
 
 
-class TestExportSearchResults(ExporterTestCase):
+class TestExportSearchResults(PostgresTestCase):
     """Export the real repository searches, so the two classes are tested together."""
 
     def setUp(self):
         super().setUp()
-        self.database = DatabaseManager(":memory:")
-        connection = self.database.connect()
-        self.database.create_tables()
-        self.database.insert_cleaned_data(make_cleaned(SAMPLE_ROWS))
-        self.repository = BasketRepository(connection)
-
-    def tearDown(self):
-        self.database.close()
-        super().tearDown()
+        temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(temp_dir.cleanup)
+        self.exporter = ReportExporter(os.path.join(temp_dir.name, "exports"))
+        dataset_id = self.make_dataset()
+        self.database.insert_cleaned_data(make_cleaned(SAMPLE_ROWS), dataset_id)
+        self.repository = BasketRepository(self.connection, dataset_id)
 
     def test_member_search(self):
         records = self.repository.find_by_member(1000)

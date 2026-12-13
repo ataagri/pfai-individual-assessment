@@ -3,39 +3,42 @@
 WM9QF-15 Programming for Artificial Intelligence, individual assignment.
 
 A command-line Python application that loads the supermarket basket dataset, cleans it,
-stores it in SQLite, and provides search, CRUD, analytics, an item co-occurrence graph,
-charts and CSV exports.
+stores it in PostgreSQL, and provides search, CRUD, analytics, an item co-occurrence graph,
+charts and CSV exports. The application and its database run in Docker.
 
 ## Requirements
 
-- Python 3.9 or newer (developed and tested on 3.9.6)
-- Packages in `requirements.txt`: pandas and matplotlib. Everything else is the Python
-  standard library (`sqlite3`, `csv`, `logging`, `unittest`, `heapq`, `collections`, `json`).
+- Docker Desktop (or Docker Engine with the Compose plugin). Nothing else needs installing:
+  the image contains Python 3.12 and the packages in `requirements.txt` (pandas,
+  matplotlib and psycopg, the PostgreSQL driver). Everything else is the Python standard
+  library (`csv`, `logging`, `unittest`, `heapq`, `collections`, `json`).
 
 ## Installation
 
-Run these from the project folder (the one that holds `main.py`):
+Run this from the project folder (the one that holds `docker-compose.yml`):
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
+docker compose build
 ```
-
-On Windows, activate with `.venv\Scripts\activate` instead.
 
 ## Running
 
 ```bash
-python3 main.py
+docker compose run --rm app python main.py
 ```
 
-Start the program from the project folder: it reads `config.json` from the current folder.
+This starts the PostgreSQL database (service `db`) if it is not running, waits until it
+accepts connections, then opens the menu.
 
 On the first run the database is empty, so the program loads the dataset straight away: it
 reads `data/raw/Supermarket_dataset_PAI.csv`, prints a data quality report, saves the cleaned
-data and fills the SQLite database. This takes about a second. Later runs open the existing
-database.
+data and fills the database. This takes about two seconds. Later runs open the existing data,
+including any baskets changed in the menu.
+
+The program works on one local user's dataset; there is no login in the command-line app.
+
+To stop the database, run `docker compose down`. The data is kept in the Docker volume
+`db_data`; `docker compose down -v` deletes it, and the next run loads the CSV again.
 
 ## Using the menu
 
@@ -68,12 +71,13 @@ Input formats:
 | File | Written by |
 |---|---|
 | `data/processed/cleaned_baskets.csv` | Option 1: the cleaned dataset |
-| `data/processed/supermarket.db` | Option 1: the SQLite database |
 | `outputs/charts/top_items.png`, `monthly_baskets.png`, `basket_sizes.png` | Option 8 |
 | `outputs/exports/member_records.csv`, `item_records.csv`, `date_range_records.csv` | Option 7, one file per filter (a single date counts as a date range). A new export replaces the previous one |
 | `outputs/logs/activity.log` | Every run: menu choices, refused input and errors |
 
-Missing folders are created when first needed.
+Missing folders are created when first needed. The project folder is mounted into the
+container, so these files appear in the project folder on your computer. The database itself
+is in the Docker volume `db_data`, not in a file.
 
 ## Configuration
 
@@ -81,31 +85,41 @@ Missing folders are created when first needed.
 
 | Key | Meaning |
 |---|---|
-| `raw_csv`, `processed_csv`, `database` | Input dataset, cleaned dataset, SQLite file |
+| `raw_csv`, `processed_csv` | Input dataset, cleaned dataset |
 | `charts_dir`, `exports_dir`, `log_file` | Where charts, exports and the log are written |
 | `log_level` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
 | `top_n` | How many rows the "top" lists and the top items chart show |
 
 The program checks every key at start-up and names any that is missing.
 
+The database address is not in `config.json`, because it contains the password. It comes
+from the environment variable `DATABASE_URL`, which `docker-compose.yml` sets for the local
+database. The tests use a separate database, `supermarket_test`, from `TEST_DATABASE_URL`.
+The password in `docker-compose.yml` protects only a database on your own computer, which
+accepts connections from this computer only.
+
 ## Running the tests
 
 ```bash
-python3 -m unittest discover -s tests -v
+docker compose run --rm app python -m unittest discover -s tests -v
 ```
 
-The tests use small hand-made data and in-memory databases. They never read the real
-dataset or change the real database.
+The tests use small hand-made data. Database tests run in the separate `supermarket_test`
+database: each test creates the tables inside a transaction and rolls it back, so the tests
+start empty and never change the application's data. Run outside Docker, without
+`TEST_DATABASE_URL`, the database tests are skipped and say so.
 
 ## Project structure
 
 | Folder | Contents |
 |---|---|
 | `main.py` | Entry point: creates the objects and starts the menu |
+| `Dockerfile`, `docker-compose.yml` | The application image, and the `app` and `db` services |
+| `db/init/` | SQL run once when the database volume is created (makes the test database) |
 | `src/` | Application classes, one per module |
 | `tests/` | Unit tests, one file per module |
 | `data/raw/` | Original dataset (never modified) |
-| `data/processed/` | Cleaned dataset and SQLite database |
+| `data/processed/` | Cleaned dataset |
 | `outputs/` | Charts, CSV exports and activity log |
 | `docs/` | Requirements (MoSCoW) and diagrams |
 
@@ -114,5 +128,9 @@ dataset or change the real database.
 | Message | Fix |
 |---|---|
 | `Cannot start: config.json was not found` | Run the program from the project folder |
-| `ModuleNotFoundError: No module named 'pandas'` | Activate the virtual environment and run `pip install -r requirements.txt` |
+| `Cannot connect to the Docker daemon` | Start Docker Desktop and try again |
+| `Bind for 127.0.0.1:5432 failed: port is already allocated` | Another PostgreSQL uses port 5432. Stop it, or change the first `5432` under `ports` in `docker-compose.yml` |
+| `Cannot start: the DATABASE_URL environment variable is not set` | Start the program with `docker compose run`, which sets it |
+| `Cannot start: the database could not be reached` | Run `docker compose up -d db`, wait a few seconds, then try again |
+| `ModuleNotFoundError` after `requirements.txt` changed | Rebuild the image with `docker compose build` |
 | `There is no item called '...'` | Check the spelling against the `itemDescription` column of the dataset; the program cannot list all 167 names yet |

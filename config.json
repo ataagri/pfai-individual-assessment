@@ -1,7 +1,6 @@
 {
     "raw_csv": "data/raw/Supermarket_dataset_PAI.csv",
     "processed_csv": "data/processed/cleaned_baskets.csv",
-    "database": "data/processed/supermarket.db",
     "charts_dir": "outputs/charts",
     "exports_dir": "outputs/exports",
     "log_file": "outputs/logs/activity.log",

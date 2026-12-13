@@ -9,7 +9,6 @@ from matplotlib.dates import num2date
 
 from src.basket_analytics import BasketAnalytics
 from src.basket_repository import BasketRepository
-from src.database_manager import DatabaseManager
 from src.item_graph import ItemGraph
 from src.visualisation_service import (
     BASKET_SIZES_FILE,
@@ -19,6 +18,7 @@ from src.visualisation_service import (
 )
 
 # Only the data is imported: importing a TestCase class would run its tests twice.
+from tests.postgres_test_case import PostgresTestCase
 from tests.test_basket_analytics import SAMPLE_ROWS, make_cleaned
 
 # What SAMPLE_ROWS gives, worked out by hand:
@@ -29,18 +29,17 @@ from tests.test_basket_analytics import SAMPLE_ROWS, make_cleaned
 PNG_SIGNATURE = b"\x89PNG"
 
 
-class ChartTestCase(unittest.TestCase):
-    """Give each test a service on an in-memory database and a temporary charts folder."""
+class ChartTestCase(PostgresTestCase):
+    """Give each test a service on a new dataset and a temporary charts folder."""
 
     rows = SAMPLE_ROWS
 
     def setUp(self):
-        self.database = DatabaseManager(":memory:")
-        connection = self.database.connect()
-        self.database.create_tables()
+        super().setUp()
+        dataset_id = self.make_dataset()
         if self.rows:
-            self.database.insert_cleaned_data(make_cleaned(self.rows))
-        analytics = BasketAnalytics(BasketRepository(connection), ItemGraph())
+            self.database.insert_cleaned_data(make_cleaned(self.rows), dataset_id)
+        analytics = BasketAnalytics(BasketRepository(self.connection, dataset_id), ItemGraph())
 
         self.temp_dir = tempfile.TemporaryDirectory()
         # A folder that does not exist yet, to check save_chart() creates it.
@@ -48,7 +47,6 @@ class ChartTestCase(unittest.TestCase):
         self.service = VisualisationService(analytics, self.charts_dir)
 
     def tearDown(self):
-        self.database.close()
         self.temp_dir.cleanup()
 
 

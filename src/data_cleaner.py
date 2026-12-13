@@ -188,8 +188,8 @@ class DataCleaner:
         Returns:
             pandas.DataFrame: the same rows with basket_id as the first column.
         """
-        # ngroup() numbers the groups 0, 1, 2... in member then date order; adding 1
-        # matches the ids SQLite gives an INTEGER PRIMARY KEY.
+        # ngroup() numbers the groups 0, 1, 2... in member then date order; adding 1 starts
+        # at 1 like database ids. These ids group the CSV only: PostgreSQL gives its own.
         basket_ids = data.groupby(["member_id", "basket_date"]).ngroup() + 1
         with_ids = data.assign(basket_id=basket_ids)
         return with_ids[["basket_id", "member_id", "basket_date", "item_name", "quantity"]]

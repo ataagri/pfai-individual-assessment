@@ -1,8 +1,9 @@
 """Command-line menu that lets the user run every feature of the system."""
 
 import logging
-import sqlite3
 from datetime import datetime
+
+import psycopg
 
 from src.basket_repository import RECORD_COLUMNS
 from src.report_exporter import (
@@ -25,6 +26,13 @@ VIEW_LIMIT = 100
 
 YES_ANSWERS = ("y", "Y")
 NO_ANSWERS = ("n", "N")
+
+# member_id is a PostgreSQL INTEGER: a larger number would make the database raise an
+# error instead of the menu asking again. Basket ids use the same limit.
+LARGEST_ID = 2_147_483_647
+
+# Keeps any sum of quantities far below the INTEGER limit too.
+LARGEST_QUANTITY = 1_000
 
 
 class UserInterface:
@@ -260,8 +268,10 @@ class UserInterface:
         basket, member, day, item, quantity = RECORD_COLUMNS
         self.show(f"{basket:>9}  {member:>9}  {day:<11}  {item:<25}  {quantity:>8}")
         for record in records[:limit]:
+            # isoformat(): a format spec such as :<11 on a date is read as strftime text.
+            day_text = record[2].isoformat()
             self.show(
-                f"{record[0]:>9}  {record[1]:>9}  {record[2]:<11}  {record[3]:<25}  {record[4]:>8}"
+                f"{record[0]:>9}  {record[1]:>9}  {day_text:<11}  {record[3]:<25}  {record[4]:>8}"
             )
         hidden = len(records) - limit
         if hidden > 0:
@@ -303,8 +313,8 @@ class UserInterface:
         cleaned = self.cleaner.clean(raw_data)
         saved_path = self.cleaner.save(cleaned)
         try:
-            counts = self.database.insert_cleaned_data(cleaned)
-        except sqlite3.IntegrityError:
+            counts = self.database.insert_cleaned_data(cleaned, self.repository.dataset_id)
+        except psycopg.IntegrityError:
             self.show("The data could not be stored, so the database was not changed.")
             return
         self.analytics.refresh_graph()
@@ -360,7 +370,7 @@ class UserInterface:
 
     def filter_by_member(self):
         """Ask for a member number and return that member's records."""
-        member_id = self.ask_int("Member number: ", 1)
+        member_id = self.ask_int("Member number: ", 1, LARGEST_ID)
         return self.repository.find_by_member(member_id), MEMBER_EXPORT_FILE
 
     def filter_by_item(self):
@@ -427,7 +437,7 @@ class UserInterface:
 
     def ask_basket_id(self):
         """Ask for a basket id (a whole number of at least 1)."""
-        return self.ask_int("Basket id: ", 1)
+        return self.ask_int("Basket id: ", 1, LARGEST_ID)
 
     def basket_changed(self, message):
         """Tell the user a change worked and rebuild the graph.
@@ -449,7 +459,7 @@ class UserInterface:
 
     def add_basket(self):
         """Ask for a member, a date and the items, then save the new basket."""
-        member_id = self.ask_int("Member number: ", 1)
+        member_id = self.ask_int("Member number: ", 1, LARGEST_ID)
         basket_date = self.ask_date("Date (DD-MM-YYYY): ")
         items = self.ask_basket_items()
         if not items:
@@ -482,14 +492,14 @@ class UserInterface:
                 logger.warning("Unknown item typed: %r", item_name)
                 self.show(f"There is no item called '{item_name}'. Check the spelling.")
                 continue
-            quantity = self.ask_int("Quantity: ", 1)
+            quantity = self.ask_int("Quantity: ", 1, LARGEST_QUANTITY)
             items[item_name] = items.get(item_name, 0) + quantity
 
     def add_item_to_basket(self):
         """Add an item to an existing basket."""
         basket_id = self.ask_basket_id()
         item_name = self.ask_text("Item name: ")
-        quantity = self.ask_int("Quantity: ", 1)
+        quantity = self.ask_int("Quantity: ", 1, LARGEST_QUANTITY)
         if self.repository.add_item_to_basket(basket_id, item_name, quantity):
             self.basket_changed(f"Added {quantity} x {item_name} to basket {basket_id}.")
         else:
@@ -508,7 +518,7 @@ class UserInterface:
         """Set the quantity of an item already in a basket."""
         basket_id = self.ask_basket_id()
         item_name = self.ask_text("Item name: ")
-        quantity = self.ask_int("New quantity: ", 1)
+        quantity = self.ask_int("New quantity: ", 1, LARGEST_QUANTITY)
         if self.repository.update_item_quantity(basket_id, item_name, quantity):
             self.basket_changed(f"{item_name} in basket {basket_id} set to {quantity}.")
         else:
