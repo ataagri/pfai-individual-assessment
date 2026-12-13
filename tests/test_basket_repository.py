@@ -340,6 +340,37 @@ class TestAnalyticsQueries(RepositoryTestCase):
         self.repository.delete_basket(3)
         self.assertEqual(self.repository.get_member_activity()[1], (1808, 0, 0))
 
+    def test_member_last_baskets(self):
+        self.assertEqual(
+            self.repository.get_member_last_baskets(),
+            [(1000, date(2015, 11, 25), 2, 4), (1808, date(2015, 7, 21), 1, 1)],
+        )
+
+    def test_member_last_baskets_keeps_member_without_baskets(self):
+        self.repository.delete_basket(3)
+        self.assertEqual(self.repository.get_member_last_baskets()[1], (1808, None, 0, 0))
+
+    def test_member_last_baskets_after_basket_moved(self):
+        self.repository.update_basket_date(1, date(2015, 12, 1))
+        self.assertEqual(self.repository.get_member_last_baskets()[0][1], date(2015, 12, 1))
+
+    def test_item_purchase_days_ordered_by_item_member_date(self):
+        self.repository.add_basket(1808, date(2015, 1, 2), {"whole milk": 1})
+        self.assertEqual(
+            self.repository.get_item_purchase_days(),
+            [("sausage", 1000, date(2015, 3, 15)),
+             ("tropical fruit", 1808, date(2015, 7, 21)),
+             ("whole milk", 1000, date(2015, 3, 15)),
+             ("whole milk", 1000, date(2015, 11, 25)),
+             ("whole milk", 1808, date(2015, 1, 2))],
+        )
+
+    def test_item_purchase_days_one_row_per_basket_whatever_the_quantity(self):
+        # Whole milk has quantity 2 in basket 1: still one day.
+        milk_days = [row for row in self.repository.get_item_purchase_days()
+                     if row[0] == "whole milk"]
+        self.assertEqual(len(milk_days), 2)
+
     def test_basket_sizes_count_quantity(self):
         self.assertEqual(self.repository.get_basket_sizes(), [3, 1, 1])
 
@@ -605,6 +636,19 @@ class TestDatasetIsolation(RepositoryTestCase):
             self.repository.get_item_baskets_by_year(),
             [("sausage", 2015, 1), ("tropical fruit", 2015, 1), ("whole milk", 2015, 2)],
         )
+
+    def test_member_last_baskets(self):
+        # Member 1000 also shops in the other dataset; member 3000 only there.
+        self.assertEqual(
+            self.repository.get_member_last_baskets(),
+            [(1000, date(2015, 11, 25), 2, 4), (1808, date(2015, 7, 21), 1, 1)],
+        )
+
+    def test_item_purchase_days(self):
+        rows = self.repository.get_item_purchase_days()
+        self.assertEqual(len(rows), 4)
+        self.assertNotIn("flour", {row[0] for row in rows})
+        self.assertNotIn(3000, {row[1] for row in rows})
 
 
 if __name__ == "__main__":

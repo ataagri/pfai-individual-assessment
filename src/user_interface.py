@@ -5,7 +5,7 @@ from datetime import datetime
 
 import psycopg
 
-from src.basket_analytics import MONTH_NAMES, WEEKDAY_NAMES
+from src.basket_analytics import MONTH_NAMES, SEGMENT_NAMES, SEGMENT_RULES, WEEKDAY_NAMES
 from src.basket_repository import RECORD_COLUMNS
 from src.report_exporter import (
     COMBINED_EXPORT_FILE,
@@ -655,6 +655,9 @@ class UserInterface:
                 "5": ("Basket sizes", self.show_basket_sizes),
                 "6": ("Baskets by weekday and month", self.show_weekday_month_activity),
                 "7": ("Items rising or falling between two years", self.show_item_trends),
+                "8": ("Member segments", self.show_member_segments),
+                "9": ("Members in one segment", self.show_segment_members),
+                "10": ("Items bought again by the same member", self.show_repeat_purchases),
                 "0": ("Back", None),
             },
         )
@@ -744,6 +747,59 @@ class UserInterface:
                     f"  {item_name:<25}  {first_share:>6.2f}%  {second_share:>6.2f}%  "
                     f"{change:>+6.2f} pt"
                 )
+
+    def show_member_segments(self):
+        """Show the size and average profile of each member segment, and the rules."""
+        summary = self.analytics.segment_summary()
+        reference_day = summary["reference_day"]
+        self.show(f"Member segments (days counted back from {reference_day:%d-%m-%Y}, "
+                  "the last basket date):")
+        self.show(f"  {'segment':<12}  {'members':>7}  {'share':>6}  {'days since last':>15}  "
+                  f"{'baskets':>7}  {'items/basket':>12}")
+        for segment, members, percent, days, baskets, size in summary["segments"]:
+            if days is None:
+                self.show(f"  {segment:<12}  {members:>7,}  {percent:>5.1f}%")
+                continue
+            self.show(f"  {segment:<12}  {members:>7,}  {percent:>5.1f}%  {days:>15.0f}  "
+                      f"{baskets:>7.1f}  {size:>12.2f}")
+        self.show("Rules, tried in this order; the first that matches decides:")
+        for segment, rule in SEGMENT_RULES:
+            self.show(f"  {segment}: {rule}")
+
+    def show_segment_members(self):
+        """Ask for a segment and show its members, at most DISPLAY_LIMIT of them."""
+        for number, (segment, rule) in enumerate(SEGMENT_RULES, start=1):
+            self.show(f"  {number}. {segment}: {rule}")
+        number = self.ask_int("Segment number: ", 1, len(SEGMENT_NAMES))
+        segment = SEGMENT_NAMES[number - 1]
+        members = self.analytics.members_in_segment(segment)
+        if not members:
+            self.show(f"No member is in the {segment} segment.")
+            return
+        self.show(f"{segment}: {len(members):,} member(s)")
+        self.show(f"  {'member':>6}  {'days since last':>15}  {'baskets':>7}  {'items/basket':>12}")
+        for member_id, _segment, days, baskets, size in members[:DISPLAY_LIMIT]:
+            if days is None:
+                self.show(f"  {member_id:>6}  {'-':>15}  {baskets:>7}  {'-':>12}")
+                continue
+            self.show(f"  {member_id:>6}  {days:>15}  {baskets:>7}  {size:>12.2f}")
+        hidden = len(members) - DISPLAY_LIMIT
+        if hidden > 0:
+            self.show(f"... and {hidden:,} more.")
+
+    def show_repeat_purchases(self):
+        """Show the items bought again on another day by the most members."""
+        rows = self.analytics.most_repeated_items(self.top_n)
+        if not rows:
+            self.show("No member has bought the same item on two different days.")
+            return
+        self.show(f"Top {self.top_n} items bought again by the same member on another day:")
+        self.show(f"  {'item':<25}  {'buyers':>6}  {'bought again':>12}  {'share':>6}  "
+                  f"{'median days between':>19}")
+        for item_name, buyers, repeat_buyers, percent, median_days in rows:
+            self.show(f"  {item_name:<25}  {buyers:>6,}  {repeat_buyers:>12,}  "
+                      f"{percent:>5.1f}%  {median_days:>19g}")
+        self.show("Share: of the members who bought the item, how many bought it on 2+ days.")
 
     # ----- 6. Item graph -----
 

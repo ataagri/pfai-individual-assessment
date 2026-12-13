@@ -697,6 +697,82 @@ class TestTimePatterns(InterfaceTestCase):
         self.assertIn("Not done: There are no baskets in 2013.", console.lines)
 
 
+class TestSegmentsAndRepeats(InterfaceTestCase):
+    """M50 and M51, statistics options 8, 9 and 10.
+
+    Last basket date 02-04-2015. All three sample members are Occasional: 1000 (13 days
+    back, 2 baskets, 3.00 items per basket), 1808 (0, 1, 2.00), 2000 (0, 1, 1.00).
+    """
+
+    def test_segment_table(self):
+        ui, console = self.make_ui([])
+        ui.show_member_segments()
+        self.assertIn("days counted back from 02-04-2015", console.lines[0])
+        # Means: 13/3 days, 4/3 baskets, 6/3 items per basket.
+        self.assertIn(
+            "  Occasional          3  100.0%                4      1.3          2.00",
+            console.lines,
+        )
+        self.assertIn("  Lapsed              0    0.0%", console.lines)
+        self.assertIn("  Big basket: 3.5+ items per basket on average", console.lines)
+
+    def test_segment_members(self):
+        ui, console = self.make_ui(["5"])
+        ui.show_segment_members()
+        self.assertIn("Occasional: 3 member(s)", console.lines)
+        self.assertIn("    1000               13        2          3.00", console.lines)
+
+    def test_segment_number_asked_again(self):
+        ui, console = self.make_ui(["8", "one", "1"])
+        with self.assertLogs("src.user_interface", level="WARNING"):
+            ui.show_segment_members()
+        self.assertIn("No member is in the Lapsed segment.", console.lines)
+
+    def test_member_without_baskets_shown_with_dashes(self):
+        self.repository.delete_basket(4)
+        ui, console = self.make_ui(["7"])
+        ui.show_segment_members()
+        self.assertIn("    2000                -        0             -", console.lines)
+
+    def test_long_segment_cut_at_display_limit(self):
+        for member_id in range(3000, 3020):
+            self.repository.add_basket(member_id, date(2015, 4, 2), {"soda": 1})
+        ui, console = self.make_ui(["5"])
+        ui.show_segment_members()
+        self.assertIn("Occasional: 23 member(s)", console.lines)
+        self.assertEqual(console.lines[-1], "... and 3 more.")
+
+    def test_repeat_purchases(self):
+        ui, console = self.make_ui([])
+        ui.show_repeat_purchases()
+        self.assertEqual(
+            console.lines[0], "Top 3 items bought again by the same member on another day:"
+        )
+        self.assertIn(
+            "  bread                           1             1  100.0%                    5",
+            console.lines,
+        )
+        self.assertIn(
+            "  whole milk                      2             1   50.0%                    5",
+            console.lines,
+        )
+
+    def test_no_repeat_purchases(self):
+        self.repository.delete_basket(2)
+        ui, console = self.make_ui([])
+        ui.show_repeat_purchases()
+        self.assertEqual(
+            console.lines, ["No member has bought the same item on two different days."]
+        )
+
+    def test_two_digit_option_through_the_menu(self):
+        ui, console = self.make_ui(["5", "10", "0"])
+        ui.run()
+        self.assertIn("  10. Items bought again by the same member", console.output())
+        self.assertIn("Top 3 items bought again by the same member on another day:",
+                      console.lines)
+
+
 class TestLift(InterfaceTestCase):
     """M41, item graph options 5 and 6."""
 
@@ -754,6 +830,12 @@ class TestEmptyDatabaseStatistics(EmptyInterfaceTestCase):
     def test_basket_sizes_refused_through_the_menu(self):
         # The empty database triggers a load first; the missing CSV is reported.
         ui, console = self.make_ui(["5", "5", "0"])
+        with self.assertLogs("src", level="WARNING"):
+            ui.run()
+        self.assertIn("Not done: There are no baskets to analyse.", console.lines)
+
+    def test_segments_refused_through_the_menu(self):
+        ui, console = self.make_ui(["5", "8", "0"])
         with self.assertLogs("src", level="WARNING"):
             ui.run()
         self.assertIn("Not done: There are no baskets to analyse.", console.lines)

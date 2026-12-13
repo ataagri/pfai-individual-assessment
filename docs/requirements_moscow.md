@@ -109,12 +109,12 @@ The brief requires M1–M34. M35–M49 are the phase 2 scope the student committ
       frequency, any combination at once, in one fixed parameterised query (was S3)
 - [x] M43 Time patterns: weekday by month basket heatmap; items rising or falling from 2014
       to 2015
-- [ ] M50 Rule-based member segments from recency (days since the member's last basket,
+- [x] M50 Rule-based member segments from recency (days since the member's last basket,
       counted back from the last date in the dataset), frequency (number of baskets) and
       average basket size. Fixed thresholds, chosen from the real distributions and stated
       in the report; no machine learning, no monetary part (no prices). Segment sizes and
       the members in a chosen segment (was C8)
-- [ ] M51 Repeat purchase: for each item, how many members bought it on more than one day
+- [x] M51 Repeat purchase: for each item, how many members bought it on more than one day
       and the median number of days between those purchases; the items bought again most
       often (was C9)
 

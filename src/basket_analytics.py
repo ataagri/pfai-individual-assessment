@@ -13,6 +13,29 @@ WEEKDAY_NAMES = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 MONTH_NAMES = ("Jan", "Feb", "Mar", "Apr", "May", "Jun",
                "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
+# Member segment thresholds (M50), fixed, chosen from the real data on 2026-12-13
+# (3,898 members): 36% shopped in the last 90 days and 15% not in the last 365; 19% have
+# 6+ baskets (median 4) and 27% at most 2; 10% average 3.5+ items a basket (median 2.5).
+RECENT_DAYS = 90
+LAPSED_DAYS = 365
+FREQUENT_BASKETS = 6
+OCCASIONAL_BASKETS = 2
+LARGE_BASKET_SIZE = 3.5
+
+# The segments in the order their rules are tried, each with its rule for the user.
+# The first rule that matches decides, so "Big basket" only holds members who are
+# neither lapsed nor frequent.
+SEGMENT_RULES = (
+    ("Lapsed", f"no basket in the last {LAPSED_DAYS} days"),
+    ("Loyal", f"{FREQUENT_BASKETS}+ baskets, the last within {RECENT_DAYS} days"),
+    ("At risk", f"{FREQUENT_BASKETS}+ baskets, none in the last {RECENT_DAYS} days"),
+    ("Big basket", f"{LARGE_BASKET_SIZE:g}+ items per basket on average"),
+    ("Occasional", f"at most {OCCASIONAL_BASKETS} baskets"),
+    ("Regular", "every other member with baskets"),
+    ("No baskets", "all of the member's baskets were deleted"),
+)
+SEGMENT_NAMES = tuple(name for name, _rule in SEGMENT_RULES)
+
 
 class BasketAnalytics:
     """Turn query results and the item graph into insights for the menu and charts.
@@ -89,6 +112,174 @@ class BasketAnalytics:
             "min_purchases": min(purchases),
             "max_purchases": max(purchases),
         }
+
+    # ----- Member segments (M50) -----
+
+    @staticmethod
+    def classify_member(days_since_last, baskets, average_size):
+        """Return the segment of a member with at least one basket.
+
+        The rules are tried in SEGMENT_RULES order and the first match wins.
+
+        Args:
+            days_since_last: days from the member's last basket to the dataset's last
+                basket date (0 if they shopped on that day).
+            baskets: the member's number of baskets (at least 1).
+            average_size: items per basket, repeats included.
+
+        Returns:
+            str: one of SEGMENT_NAMES, never "No baskets".
+        """
+        if days_since_last > LAPSED_DAYS:
+            return "Lapsed"
+        if baskets >= FREQUENT_BASKETS and days_since_last <= RECENT_DAYS:
+            return "Loyal"
+        if baskets >= FREQUENT_BASKETS:
+            return "At risk"
+        if average_size >= LARGE_BASKET_SIZE:
+            return "Big basket"
+        if baskets <= OCCASIONAL_BASKETS:
+            return "Occasional"
+        return "Regular"
+
+    def member_segments(self):
+        """Put every member into one segment, by recency, frequency and basket size.
+
+        Recency is counted back from the dataset's last basket date, not today, because
+        the data ends in 2015. O(m) for m members.
+
+        Returns:
+            dict with keys "reference_day" (the last basket date) and "members": a list
+            of (member_id, segment, days_since_last, baskets, average_size) tuples by
+            member_id. days_since_last and average_size are None for "No baskets".
+
+        Raises:
+            ValueError: if there are no baskets.
+        """
+        rows = self.repository.get_member_last_baskets()
+        last_days = [last_day for _member, last_day, _baskets, _purchases in rows
+                     if last_day is not None]
+        if not last_days:
+            raise ValueError("There are no baskets to analyse.")
+        reference_day = max(last_days)
+
+        members = []
+        for member_id, last_day, baskets, purchases in rows:
+            if baskets == 0:
+                members.append((member_id, "No baskets", None, 0, None))
+                continue
+            days_since_last = (reference_day - last_day).days
+            average_size = purchases / baskets
+            segment = self.classify_member(days_since_last, baskets, average_size)
+            members.append((member_id, segment, days_since_last, baskets, average_size))
+        logger.info("Segmented %d members, reference day %s", len(members), reference_day)
+        return {"reference_day": reference_day, "members": members}
+
+    def segment_summary(self):
+        """Return how many members are in each segment and what they look like on average.
+
+        Returns:
+            dict with keys "reference_day" and "segments": a list of (segment,
+            members, percent, mean_days_since_last, mean_baskets, mean_average_size)
+            tuples in SEGMENT_NAMES order, every segment listed even when empty. The
+            three means are None for an empty segment and for "No baskets".
+
+        Raises:
+            ValueError: if there are no baskets.
+        """
+        segmented = self.member_segments()
+        members = segmented["members"]
+        segments = []
+        for segment in SEGMENT_NAMES:
+            in_segment = [row for row in members if row[1] == segment]
+            with_baskets = [row for row in in_segment if row[3] > 0]
+            if with_baskets:
+                means = (statistics.mean(row[2] for row in with_baskets),
+                         statistics.mean(row[3] for row in with_baskets),
+                         statistics.mean(row[4] for row in with_baskets))
+            else:
+                means = (None, None, None)
+            percent = 100 * len(in_segment) / len(members)
+            segments.append((segment, len(in_segment), percent) + means)
+        return {"reference_day": segmented["reference_day"], "segments": segments}
+
+    def members_in_segment(self, segment):
+        """Return the members of one segment.
+
+        Args:
+            segment: one of SEGMENT_NAMES.
+
+        Returns:
+            list of (member_id, segment, days_since_last, baskets, average_size) tuples
+            by member_id, as member_segments gives them.
+
+        Raises:
+            ValueError: if the segment is unknown or there are no baskets.
+        """
+        if segment not in SEGMENT_NAMES:
+            raise ValueError(f"Unknown segment: {segment}")
+        return [row for row in self.member_segments()["members"] if row[1] == segment]
+
+    # ----- Repeat purchases (M51) -----
+
+    def repeat_purchases(self):
+        """For each item, how many members bought it again on another day, and how soon.
+
+        The gaps are the days between one member's consecutive purchases of the item,
+        pooled over all its repeat buyers, so a member who bought it often adds more
+        gaps. O(r + g log g) for r purchase rows and g gaps (the median sorts them).
+
+        Returns:
+            list of (item_name, buyers, repeat_buyers, repeat_percent,
+            median_days_between) tuples by item name. buyers is the members who bought
+            the item at all; repeat_buyers those who bought it on 2+ days;
+            median_days_between is None if nobody bought it twice. Items in no basket
+            are not listed.
+        """
+        days_bought = {}
+        for item_name, member_id, day in self.repository.get_item_purchase_days():
+            days_bought.setdefault((item_name, member_id), []).append(day)
+
+        buyers = Counter()
+        repeat_buyers = Counter()
+        gaps = {}
+        # Rows come ordered by date, so each member's list of days is already sorted.
+        for (item_name, _member_id), days in days_bought.items():
+            buyers[item_name] += 1
+            item_gaps = gaps.setdefault(item_name, [])
+            if len(days) > 1:
+                repeat_buyers[item_name] += 1
+                for earlier, later in zip(days, days[1:]):
+                    item_gaps.append((later - earlier).days)
+
+        results = []
+        for item_name in sorted(buyers):
+            median_gap = statistics.median(gaps[item_name]) if gaps[item_name] else None
+            percent = 100 * repeat_buyers[item_name] / buyers[item_name]
+            results.append(
+                (item_name, buyers[item_name], repeat_buyers[item_name], percent, median_gap)
+            )
+        return results
+
+    def most_repeated_items(self, k):
+        """Return the k items bought again on another day by the most members.
+
+        Args:
+            k: how many items (at least 1).
+
+        Returns:
+            list of repeat_purchases() tuples, most repeat buyers first, ties by item
+            name; only items with at least one repeat buyer.
+
+        Raises:
+            ValueError: if k is less than 1.
+        """
+        if k < 1:
+            raise ValueError("The number of items must be at least 1.")
+        repeated = [row for row in self.repeat_purchases() if row[2] > 0]
+        top = heapq.nlargest(k, repeated, key=lambda row: row[2])
+        logger.info("Most repeated items: %d of %d with repeats", len(top), len(repeated))
+        return top
 
     # ----- Activity over time (M16) -----
 

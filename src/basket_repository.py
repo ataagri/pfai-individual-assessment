@@ -712,6 +712,48 @@ class BasketRepository:
             (self.dataset_id,),
         ).fetchall()
 
+    def get_member_last_baskets(self):
+        """Return each member's last basket date, baskets and purchases, for segments (M50).
+
+        Members whose baskets were all deleted are kept, with no date and 0 baskets.
+
+        Returns:
+            list of (member_id, last_basket_date, baskets, purchases) tuples, ordered by
+            member_id; last_basket_date is a datetime.date, or None with no baskets.
+        """
+        return self.connection.execute(
+            """SELECT m.member_id, MAX(b.basket_date) AS last_basket_date,
+                      COUNT(DISTINCT b.basket_id) AS baskets,
+                      COALESCE(SUM(bi.quantity), 0) AS purchases
+               FROM members m
+               LEFT JOIN baskets b
+                 ON b.dataset_id = m.dataset_id AND b.member_id = m.member_id
+               LEFT JOIN basket_items bi ON bi.basket_id = b.basket_id
+               WHERE m.dataset_id = %s
+               GROUP BY m.member_id
+               ORDER BY m.member_id""",
+            (self.dataset_id,),
+        ).fetchall()
+
+    def get_item_purchase_days(self):
+        """Return the days each member bought each item, for repeat purchases (M51).
+
+        A member has at most one basket a day, so every row is a different day.
+
+        Returns:
+            list of (item_name, member_id, basket_date) tuples, ordered by item, then
+            member, then date.
+        """
+        return self.connection.execute(
+            """SELECT i.item_name, b.member_id, b.basket_date
+               FROM basket_items bi
+               JOIN baskets b ON b.basket_id = bi.basket_id
+               JOIN items i ON i.item_id = bi.item_id
+               WHERE b.dataset_id = %s
+               ORDER BY i.item_name, b.member_id, b.basket_date""",
+            (self.dataset_id,),
+        ).fetchall()
+
     def get_basket_sizes(self):
         """Return the size of every basket: the number of items bought, repeats included.
 

@@ -408,6 +408,208 @@ class TestEmptyDatabase(EmptyAnalyticsTestCase):
         with self.assertRaises(ValueError):
             self.analytics.basket_size_summary()
 
+    def test_segments_refused(self):
+        with self.assertRaises(ValueError):
+            self.analytics.member_segments()
+        with self.assertRaises(ValueError):
+            self.analytics.segment_summary()
+
+    def test_repeat_purchases_empty(self):
+        self.assertEqual(self.analytics.repeat_purchases(), [])
+        self.assertEqual(self.analytics.most_repeated_items(5), [])
+
+
+class TestClassifyMember(unittest.TestCase):
+    """M50: each rule at its threshold, and the order the rules are tried in. No database."""
+
+    def classify(self, days_since_last, baskets, average_size):
+        return BasketAnalytics.classify_member(days_since_last, baskets, average_size)
+
+    def test_lapsed_after_365_days(self):
+        self.assertEqual(self.classify(366, 3, 2), "Lapsed")
+        self.assertEqual(self.classify(365, 3, 2), "Regular")
+
+    def test_loyal_needs_6_baskets_within_90_days(self):
+        self.assertEqual(self.classify(90, 6, 2), "Loyal")
+        self.assertEqual(self.classify(90, 5, 2), "Regular")
+
+    def test_at_risk_after_90_days(self):
+        self.assertEqual(self.classify(91, 6, 2), "At risk")
+        self.assertEqual(self.classify(365, 11, 2), "At risk")
+
+    def test_big_basket_from_3_5_items(self):
+        self.assertEqual(self.classify(0, 3, 3.5), "Big basket")
+        self.assertEqual(self.classify(0, 3, 3.49), "Regular")
+
+    def test_occasional_at_most_2_baskets(self):
+        self.assertEqual(self.classify(0, 2, 2), "Occasional")
+        self.assertEqual(self.classify(0, 1, 2), "Occasional")
+        self.assertEqual(self.classify(0, 3, 2), "Regular")
+
+    def test_first_matching_rule_wins(self):
+        # Lapsed beats frequent and big; Loyal beats big; Big basket beats occasional.
+        self.assertEqual(self.classify(400, 10, 5), "Lapsed")
+        self.assertEqual(self.classify(0, 6, 5), "Loyal")
+        self.assertEqual(self.classify(0, 1, 4), "Big basket")
+
+
+def segment_rows():
+    """Return one member per segment. The last basket date is 2015-12-31 (member 2).
+
+    Member 1 Lapsed (one basket, 366 days before), 2 Loyal (6 baskets, last 0 days
+    before), 3 At risk (6 baskets, last 116 days before), 4 Big basket (3 baskets of 4
+    bread, last 28 days before), 5 Occasional (2 baskets, 59 days), 6 Regular
+    (3 baskets, 89 days). Every other basket holds 1 milk.
+    """
+    plan = [
+        (1, [date(2014, 12, 30)], "milk", 1),
+        (2, [date(2015, 12, day) for day in range(26, 32)], "milk", 1),
+        (3, [date(2015, 9, day) for day in range(1, 7)], "milk", 1),
+        (4, [date(2015, 12, day) for day in range(1, 4)], "bread", 4),
+        (5, [date(2015, 11, 1), date(2015, 11, 2)], "milk", 1),
+        (6, [date(2015, 10, day) for day in range(1, 4)], "milk", 1),
+    ]
+    rows = []
+    for member_id, days, item_name, quantity in plan:
+        for day in days:
+            rows.append((len(rows) + 1, member_id, day, item_name, quantity))
+    return rows
+
+
+SEGMENTED_MEMBERS = [
+    (1, "Lapsed", 366, 1, 1.0),
+    (2, "Loyal", 0, 6, 1.0),
+    (3, "At risk", 116, 6, 1.0),
+    (4, "Big basket", 28, 3, 4.0),
+    (5, "Occasional", 59, 2, 1.0),
+    (6, "Regular", 89, 3, 1.0),
+]
+
+
+class TestMemberSegments(PostgresTestCase):
+    """M50: segments from recency, frequency and average basket size."""
+
+    def setUp(self):
+        super().setUp()
+        dataset_id = self.make_dataset()
+        self.database.insert_cleaned_data(make_cleaned(segment_rows()), dataset_id)
+        self.repository = BasketRepository(self.connection, dataset_id)
+        self.analytics = BasketAnalytics(self.repository, ItemGraph())
+
+    def delete_member_baskets(self, member_id):
+        for basket_id in {record[0] for record in self.repository.find_by_member(member_id)}:
+            self.repository.delete_basket(basket_id)
+
+    def test_every_member_in_its_segment(self):
+        segmented = self.analytics.member_segments()
+        self.assertEqual(segmented["reference_day"], date(2015, 12, 31))
+        self.assertEqual(segmented["members"], SEGMENTED_MEMBERS)
+
+    def test_recency_counts_back_from_the_last_basket_date(self):
+        # A later basket moves the reference day: member 2 is now 10 days back.
+        self.repository.add_basket(6, date(2016, 1, 10), {"milk": 1})
+        members = self.analytics.member_segments()["members"]
+        self.assertEqual(members[1], (2, "Loyal", 10, 6, 1.0))
+
+    def test_member_without_baskets(self):
+        self.delete_member_baskets(1)
+        members = self.analytics.member_segments()["members"]
+        self.assertEqual(members[0], (1, "No baskets", None, 0, None))
+
+    def test_summary_lists_every_segment_in_rule_order(self):
+        segments = self.analytics.segment_summary()["segments"]
+        self.assertEqual(
+            [row[0] for row in segments],
+            ["Lapsed", "Loyal", "At risk", "Big basket", "Occasional", "Regular", "No baskets"],
+        )
+        self.assertEqual(sum(row[1] for row in segments), 6)
+
+    def test_summary_counts_and_means(self):
+        segments = self.analytics.segment_summary()["segments"]
+        self.assertEqual(segments[1][:2], ("Loyal", 1))
+        self.assertAlmostEqual(segments[1][2], 100 / 6)
+        self.assertEqual(segments[1][3:], (0, 6, 1.0))
+        self.assertEqual(segments[6], ("No baskets", 0, 0.0, None, None, None))
+
+    def test_summary_means_over_several_members(self):
+        # Member 7: 2 baskets of 3 items, 31 days back, so also Occasional.
+        self.repository.add_basket(7, date(2015, 11, 29), {"milk": 3})
+        self.repository.add_basket(7, date(2015, 11, 30), {"milk": 3})
+        occasional = self.analytics.segment_summary()["segments"][4]
+        self.assertEqual(occasional[:2], ("Occasional", 2))
+        # Means of (59, 31) days, (2, 2) baskets and (1.0, 3.0) items per basket.
+        self.assertEqual(occasional[3:], (45, 2, 2.0))
+
+    def test_summary_no_baskets_segment_has_no_means(self):
+        self.delete_member_baskets(1)
+        segments = self.analytics.segment_summary()["segments"]
+        self.assertEqual(segments[0], ("Lapsed", 0, 0.0, None, None, None))
+        self.assertEqual(segments[6][:2], ("No baskets", 1))
+        self.assertEqual(segments[6][3:], (None, None, None))
+
+    def test_members_in_segment(self):
+        self.assertEqual(self.analytics.members_in_segment("At risk"), [SEGMENTED_MEMBERS[2]])
+
+    def test_members_in_empty_segment(self):
+        self.assertEqual(self.analytics.members_in_segment("No baskets"), [])
+
+    def test_unknown_segment_refused(self):
+        with self.assertRaises(ValueError):
+            self.analytics.members_in_segment("VIP")
+
+    def test_segmenting_is_logged(self):
+        with self.assertLogs("src.basket_analytics", level="INFO") as logs:
+            self.analytics.member_segments()
+        self.assertIn("Segmented 6 members", logs.output[0])
+
+
+class TestRepeatPurchases(AnalyticsTestCase):
+    """M51: members who bought an item on 2+ days, and the days between purchases.
+
+    In SAMPLE_ROWS member 1000 buys whole milk and bread on 15-03 and 20-03 (5 days
+    apart); 1808 buys whole milk once. Butter, eggs and soda are bought once each.
+    """
+
+    def test_every_item(self):
+        self.assertEqual(
+            self.analytics.repeat_purchases(),
+            [("bread", 1, 1, 100.0, 5),
+             ("butter", 1, 0, 0.0, None),
+             ("eggs", 1, 0, 0.0, None),
+             ("soda", 1, 0, 0.0, None),
+             ("whole milk", 2, 1, 50.0, 5)],
+        )
+
+    def test_gaps_pooled_over_members(self):
+        # 1000: 15-03, 20-03, 01-04 (gaps 5, 12); 1808: 02-04, 12-04 (gap 10).
+        self.repository.add_basket(1000, date(2015, 4, 1), {"whole milk": 1})
+        self.repository.add_basket(1808, date(2015, 4, 12), {"whole milk": 1})
+        milk = self.analytics.repeat_purchases()[4]
+        self.assertEqual(milk, ("whole milk", 2, 2, 100.0, 10))
+
+    def test_quantity_is_not_a_repeat(self):
+        # Five bottles in one basket is one day, not five purchases.
+        self.repository.update_item_quantity(3, "whole milk", 5)
+        self.assertEqual(self.analytics.repeat_purchases()[4][:3], ("whole milk", 2, 1))
+
+    def test_most_repeated_only_items_bought_again(self):
+        # Bread and whole milk tie on 1 repeat buyer: name order.
+        names = [row[0] for row in self.analytics.most_repeated_items(5)]
+        self.assertEqual(names, ["bread", "whole milk"])
+
+    def test_most_repeated_most_buyers_first(self):
+        self.repository.add_basket(1808, date(2015, 4, 12), {"whole milk": 1})
+        self.assertEqual(self.analytics.most_repeated_items(1)[0][:3], ("whole milk", 2, 2))
+
+    def test_zero_k_refused(self):
+        with self.assertRaises(ValueError):
+            self.analytics.most_repeated_items(0)
+
+    def test_is_logged(self):
+        with self.assertLogs("src.basket_analytics", level="INFO") as logs:
+            self.analytics.most_repeated_items(3)
+        self.assertIn("Most repeated items: 2 of 2 with repeats", logs.output[0])
+
 
 if __name__ == "__main__":
     unittest.main()

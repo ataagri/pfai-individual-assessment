@@ -52,7 +52,7 @@ Ctrl+D leaves the program cleanly.
 | 2 View records | Shows the first records in date order, up to 100 |
 | 3 Search and filter records | By member number, item name, one date, or a date range; or combined filters: any mix of member, item, start and end date, month, year, basket size (smallest, largest) and how often the item was bought (smallest, largest). Press Enter to skip a filter |
 | 4 Add, change or delete baskets | View, add or delete a basket; add or remove an item; change a date or a quantity |
-| 5 Statistics | Totals, most and least purchased items, most active members, baskets per month, basket sizes, average baskets per day by weekday and month, items whose share of baskets rose or fell most between two years |
+| 5 Statistics | Totals, most and least purchased items, most active members, baskets per month, basket sizes, average baskets per day by weekday and month, items whose share of baskets rose or fell most between two years, member segments (recency, frequency, basket size) and the members in each, items bought again by the same member |
 | 6 Item graph | The most common item pairs; the items most often bought with a chosen item; the items linked to an item within a number of steps, following only links shared by at least a chosen number of baskets (breadth-first search); the most connected items, by number of linked items and by shared baskets; the pairs with the highest lift, and the items bought with a chosen item most above chance (lift), counting only pairs shared by at least a chosen number of baskets |
 | 7 Export filtered records to CSV | Runs a search (as in option 3) and saves the result |
 | 8 Save charts | Saves the four charts as PNG files |
