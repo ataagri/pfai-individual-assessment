@@ -60,6 +60,9 @@ log in first. Copy `.streamlit/secrets.toml.example` and fill in the user pool's
 email code, login and password reset; anyone with an email address can sign up. `secrets.toml` holds secrets and is never committed. Without it,
 and without `ALLOW_LOCAL_USER=1`, the web app refuses to start.
 
+The deployed app runs on one Amazon Lightsail instance with HTTPS; `deploy/README.md`
+explains how it is set up and how to deploy a new version.
+
 To stop the database, run `docker compose down`. The data is kept in the Docker volume
 `db_data`; `docker compose down -v` deletes it, and the next run loads the CSV again.
 
@@ -177,7 +180,7 @@ start empty and never change the application's data. Run outside Docker, without
 | `streamlit_app.py` | Entry point of the web app: one database connection per browser session |
 | `.streamlit/config.toml` | Streamlit settings (no secrets) |
 | `.streamlit/secrets.toml.example` | The Cognito login settings to copy into `secrets.toml` (placeholders only) |
-| `deploy/` | Deployment notes: Cognito user pool settings, Lightsail |
+| `deploy/` | Deployment to one Lightsail instance: production Compose file, Caddy (HTTPS), scripts, notes |
 | `Dockerfile`, `docker-compose.yml` | The application image, and the `app` and `db` services |
 | `db/init/` | SQL run once when the database volume is created (makes the test database) |
 | `src/` | Application classes, one per module |

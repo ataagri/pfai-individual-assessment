@@ -1,0 +1,53 @@
+# Production on the Lightsail instance: Caddy (HTTPS) in front of the app, PostgreSQL
+# beside it, all on one machine. Started by deploy/deploy.sh. The secrets live only on
+# the server, in deploy/.env and .streamlit/secrets.toml (deploy/README.md).
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: supermarket
+      POSTGRES_DB: supermarket
+      # Read only when the volume is new; changing it later does not change the password.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in deploy/.env}
+    # No ports: only the app, on Compose's private network, can reach it.
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U supermarket -d supermarket"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+  app:
+    build: ..
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://supermarket:${POSTGRES_PASSWORD}@db:5432/supermarket
+    # No ALLOW_LOCAL_USER: without secrets.toml the app refuses to start, never runs open.
+    volumes:
+      - ../.streamlit/secrets.toml:/app/.streamlit/secrets.toml:ro
+      - outputs:/app/outputs
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?set in deploy/.env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Keeps the certificate across restarts, so Let's Encrypt's rate limit is not hit.
+      - caddy_data:/data
+
+volumes:
+  db_data:
+  caddy_data:
+  outputs:

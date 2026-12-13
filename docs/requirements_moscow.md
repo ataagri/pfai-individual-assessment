@@ -161,10 +161,12 @@ side.
       their own datasets (part of M48's isolation tests)
 
 ### Deployment
-- [ ] M49 Deploy to Amazon Lightsail: container service (Micro, one node) and managed
-      PostgreSQL, HTTPS, secrets kept outside the repository, in the student's separate
-      deployment account, never the work accounts set up on this machine (CLAUDE.md,
-      "AWS account for deployment")
+- [x] M49 Deploy to Amazon Lightsail: one instance running the app and PostgreSQL with
+      Docker Compose, HTTPS (Caddy, Let's Encrypt), secrets kept outside the repository,
+      in the student's separate deployment account, never the work accounts set up on
+      this machine (CLAUDE.md, "AWS account for deployment"). Until session 16 the plan
+      was a container service and a managed database; the student switched to one
+      instance after the container service could not run the image (deploy/README.md)
 
 ### Extension features (brief asks for at least three)
 - [x] M25 Handle invalid inputs without crashing

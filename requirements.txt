@@ -1,5 +1,4 @@
 pandas
 matplotlib
 psycopg[binary]
-streamlit
-Authlib
+streamlit[auth]

@@ -9,7 +9,8 @@ PostgreSQL, Docker, a Streamlit app alongside the CLI, Cognito sign-up and login
 datasets, deployment to Amazon Lightsail. Sections below marked *phase 2 target* describe
 where the code is going, not where it is. Since session 11 (2026-12-13) the database is
 PostgreSQL, run with Docker; since session 14 the Streamlit app runs alongside the CLI; since
-session 15 it has the Cognito login, onboarding, uploads and up to 5 datasets per user.
+session 15 it has the Cognito login, onboarding, uploads and up to 5 datasets per user;
+since session 16 it is deployed on one Lightsail instance.
 
 ## The three rules that matter most
 
@@ -82,10 +83,11 @@ report explains this choice.
 - Python 3, standard library first: `csv`, `logging`, `unittest`, `heapq`, `collections`,
   `datetime`, `json`, `os`, `statistics`
 - Third party, listed in `requirements.txt`: `pandas` (loading and cleaning), `matplotlib`
-  (charts), and from phase 2 `psycopg[binary]` (PostgreSQL driver, version 3), `streamlit`
-  (web app) and `Authlib` (needed by Streamlit's `st.login()`)
-- Services: PostgreSQL in Docker locally, Amazon Cognito for sign-up and login, Amazon
-  Lightsail container service and managed PostgreSQL in production
+  (charts), and from phase 2 `psycopg[binary]` (PostgreSQL driver, version 3) and
+  `streamlit[auth]` (web app; the `auth` extra installs Authlib and httpx, which
+  `st.login()` needs; our code imports neither)
+- Services: PostgreSQL in Docker locally, Amazon Cognito for sign-up and login, one Amazon
+  Lightsail instance running the same containers plus Caddy (HTTPS) in production
 - No SQLAlchemy, NetworkX, other web or GUI frameworks, or ML libraries.
 
 ## Folder structure
@@ -103,7 +105,7 @@ db/init/                   SQL run once when the db volume is new: creates the t
 .streamlit/config.toml     Streamlit settings, no secrets (headless, no usage statistics)
 .streamlit/secrets.toml    Cognito client settings; gitignored, never committed
 .streamlit/secrets.toml.example  the same keys with placeholders, committed
-deploy/                    deployment notes (README.md): Cognito user pool, Lightsail
+deploy/                    production compose.yml, Caddyfile, deploy.sh, create_server_secrets.sh, README.md
 src/                       one class per module (see table below)
 tests/                     unittest tests, test_<module>.py; postgres_test_case.py base class
 data/raw/                  original CSV, never edited
@@ -330,21 +332,27 @@ after the widget is drawn.
   and need no Cognito settings. The web app runs as the local user only when
   `ALLOW_LOCAL_USER=1` (set in `docker-compose.yml`); with neither that nor `[auth]` it
   refuses to start, so a deployment that lost its login never shares one user.
-- **Deployment**: Lightsail container service, Micro power, **one node** (Streamlit keeps
-  each session in one process), plus a Lightsail managed PostgreSQL database. HTTPS comes
-  from the container service. Deploy only to the student's separate AWS account for this
-  coursework (see below).
+- **Deployment** (done in session 16): **one Lightsail instance** (`small_3_0`, Ubuntu
+  24.04) running `deploy/compose.yml`: `caddy` (HTTPS, Let's Encrypt for
+  `<static IP>.sslip.io`), `app` and `db`, the same image and database as locally.
+  Secrets exist only on the server (`deploy/.env`, `.streamlit/secrets.toml`, mode 600),
+  written once by `deploy/create_server_secrets.sh`; `deploy/deploy.sh` copies the code
+  with rsync (`.dockerignore` as the exclude list) and rebuilds. Chosen by the student
+  over the first plan (container service + managed database) after the container service
+  could not pull the image from ECR; see `deploy/README.md`. Deploy only to the student's
+  separate AWS account for this coursework (see below).
 
 ### AWS account for deployment
 
 - **Never use the AWS accounts already set up on this machine.** The profiles in `~/.aws`
   and the `AWS_PROFILE` variable set in the shell belong to the student's work, not to this
   coursework. A plain `aws` command goes to that work account.
-- The app is deployed to a **separate AWS account** that the student provides. Its profile
-  name and account ID are given by the student at the start of session 16; until then no
-  AWS command is run at all.
-- Every AWS command names that profile explicitly with `--profile`; never rely on
-  `AWS_PROFILE` or the default profile.
+- The app is deployed to a **separate AWS account** that the student provides: profile
+  **`pfai-deploy`** (an IAM user in a member account of the student's own AWS
+  organization), region `eu-west-2`. The account ID is not written here because the
+  repository is public; the student confirmed it in session 16.
+- Every AWS command names that profile explicitly with `--profile pfai-deploy`; never
+  rely on `AWS_PROFILE` or the default profile.
 - Before the first AWS command of a session, run `aws sts get-caller-identity --profile
   <deploy profile>`, show the account ID, and stop unless the student confirms it is the
   deployment account.
