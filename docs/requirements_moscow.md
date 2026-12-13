@@ -36,7 +36,7 @@ notes are written.
 | 13b | M50, M51 | `BasketAnalytics`: member segments, repeat purchases (added after session 13) |
 | 14 | M44 | Streamlit app, `WebInterface` |
 | 14b | M52 | Professional UI and UX for the Streamlit app (added after session 14) |
-| 15 | M45–M48 | Cognito login, onboarding, uploads, isolation tests |
+| 15 | M45–M48, M53 | Cognito login, onboarding, uploads, multiple datasets per user, isolation tests |
 | 16 | M49 | Lightsail deployment |
 | 17 | M29, M31 | Screenshots of the final system, report |
 
@@ -59,7 +59,9 @@ Not sessions of their own: **M12** (parameterised queries), **M25** (invalid inp
 
 The brief requires M1–M34. M35–M49 are the phase 2 scope the student committed to on
 2026-12-13. M50 and M51 were promoted from C8 and C9 after session 13. M52 was added after
-the session 14 review, because the working app did not look professional.
+the session 14 review, because the working app did not look professional. M53 was added
+after the session 14b review, so a user can keep the sample and their own uploads side by
+side.
 
 ### Foundations
 - [x] M32 Configuration file `config.json` for paths and settings (was S3)
@@ -148,6 +150,12 @@ the session 14 review, because the working app did not look professional.
 - [ ] M48 Isolation: a user only ever sees their own datasets; a test for every query
       proves user A cannot read or change user B's data (repository part done in
       session 11: `TestDatasetIsolation`; login and upload parts remain)
+- [ ] M53 Multiple datasets per user, at most 5: the user switches between their own
+      datasets in the app and can delete one (with a confirmation). The sample copy (M46)
+      and every upload (M47) count towards the 5. Trying to add a sixth shows a warning to
+      delete one first instead of the upload form; the limit is also checked when the
+      dataset is created, so it cannot be bypassed. A user can only switch to or delete
+      their own datasets (part of M48's isolation tests)
 
 ### Deployment
 - [ ] M49 Deploy to Amazon Lightsail: container service (Micro, one node) and managed
