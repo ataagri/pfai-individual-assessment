@@ -10,22 +10,59 @@ from streamlit.testing.v1 import AppTest
 
 from main import build_services
 from src.basket_repository import BasketRepository
-from src.web_interface import DESCENDING, RECORD_LABELS, WebInterface
+from src.web_interface import (
+    ACTIVITY_TABS,
+    BASKETS_TABS,
+    CHARTS_TABS,
+    DATASET_PAGE,
+    DESCENDING,
+    FALLING,
+    GRAPH_TABS,
+    HOME_PAGE,
+    ITEMS_TABS,
+    LIFT,
+    MEMBERS_TABS,
+    RECORD_LABELS,
+    WebInterface,
+)
 
 # Only the data is imported: importing a TestCase class would run its tests twice.
 from tests.postgres_test_case import PostgresTestCase
 from tests.test_basket_analytics import SAMPLE_ROWS, make_cleaned
 from tests.test_user_interface import RAW_CSV
 
-# Pages and drop-down options, as the user sees them.
-PAGES = ("Data", "Records", "Baskets", "Statistics", "Item graph", "Charts")
+# URL path and title of every page, as the navigation shows them.
+PAGES = {
+    HOME_PAGE: "Overview",
+    "records": "Records",
+    "charts": "Charts",
+    "items": "Items",
+    "members": "Members",
+    "activity": "Activity",
+    "item-graph": "Item graph",
+    "baskets": "Baskets",
+    DATASET_PAGE: "Dataset",
+}
+
+# The tabs on each page: (key of the tab group, tab labels).
+TABS = {
+    "items": (ITEMS_TABS, ("Most purchased", "Least purchased", "Rising and falling",
+                           "Bought again")),
+    "members": (MEMBERS_TABS, ("Most active", "Segments", "Members in a segment")),
+    "activity": (ACTIVITY_TABS, ("Baskets per month", "Weekday and month", "Basket sizes")),
+    "item-graph": (GRAPH_TABS, ("Item pairs", "Also bought", "Within N steps",
+                                "Most connected")),
+    "charts": (CHARTS_TABS, ("Most purchased items", "Baskets per month", "Basket sizes",
+                             "Weekday and month")),
+    "baskets": (BASKETS_TABS, ("Find and change", "Add a basket")),
+}
 
 
-def web_app(services):
+def web_app(services, start_page):
     """The script AppTest runs: the web interface on the test's services, top_n 3."""
     from src.web_interface import WebInterface
 
-    WebInterface(services, 3).run()
+    WebInterface(services, 3).run(start_page)
 
 
 class TestMakeFrame(unittest.TestCase):
@@ -130,6 +167,52 @@ class TestCsvBytes(unittest.TestCase):
         self.assertEqual(WebInterface.month_name(12), "Dec")
 
 
+class TestColumnConfig(unittest.TestCase):
+    """Each column is shown in the format that suits it (M52)."""
+
+    def setUp(self):
+        frame = pd.DataFrame({
+            "Date": [date(2015, 3, 1)],
+            "Month": [date(2015, 3, 1)],
+            "Member": [1808],
+            "Baskets": [14963],
+            "Share %": [12.5],
+            "Change (points)": [-2.5],
+            "Lift": [1.5],
+            "Item": ["soda"],
+        })
+        self.config = WebInterface.column_config(frame)
+
+    def shown_as(self, label):
+        """Return (column type, format) for one column."""
+        type_config = self.config[label]["type_config"]
+        return type_config["type"], type_config["format"]
+
+    def test_dates_day_month_year(self):
+        self.assertEqual(self.shown_as("Date"), ("date", "DD-MM-YYYY"))
+
+    def test_month_column_as_month_and_year(self):
+        self.assertEqual(self.shown_as("Month"), ("date", "MMM YYYY"))
+
+    def test_ids_without_thousands_separator(self):
+        self.assertEqual(self.shown_as("Member"), ("number", "%d"))
+
+    def test_counts_with_thousands_separator(self):
+        self.assertEqual(self.shown_as("Baskets"), ("number", "%,d"))
+
+    def test_percentages(self):
+        self.assertEqual(self.shown_as("Share %"), ("number", "%.2f%%"))
+
+    def test_change_shows_its_sign(self):
+        self.assertEqual(self.shown_as("Change (points)"), ("number", "%+.2f"))
+
+    def test_other_decimals_two_places(self):
+        self.assertEqual(self.shown_as("Lift"), ("number", "%.2f"))
+
+    def test_text_left_as_it_is(self):
+        self.assertNotIn("Item", self.config)
+
+
 class WebTestCase(PostgresTestCase):
     """Run the web app on SAMPLE_ROWS in a new dataset, through Streamlit's AppTest.
 
@@ -158,19 +241,32 @@ class WebTestCase(PostgresTestCase):
             self.database.insert_cleaned_data(make_cleaned(self.rows), self.dataset_id)
         self.services = build_services(config, self.database, self.dataset_id)
         self.repository = self.services["repository"]
-
-        self.app = AppTest.from_function(web_app, args=(self.services,), default_timeout=30)
-        self.app.run()
+        self.open_page(HOME_PAGE)
 
     # ----- Helpers -----
 
     def open_page(self, page):
-        self.app.sidebar.radio[0].set_value(page).run()
+        """Start the app on a page, as a user following a link to it would."""
+        self.app = AppTest.from_function(web_app, args=(self.services, page),
+                                         default_timeout=30)
+        self.app.run()
+        self.assert_no_exception()
+
+    def open_tab(self, page, label):
+        """Open one tab of the page that is showing."""
+        key, _labels = TABS[page]
+        self.app.session_state[key] = label
+        self.app.run()
         self.assert_no_exception()
 
     def choose(self, label, option):
         """Pick an option in the drop-down with this label."""
         self.widget(self.app.selectbox, label).set_value(option).run()
+        self.assert_no_exception()
+
+    def segment(self, label, option):
+        """Pick an option in the segmented control with this label."""
+        self.widget(self.app.segmented_control, label).set_value(option).run()
         self.assert_no_exception()
 
     def widget(self, widgets, label):
@@ -189,6 +285,12 @@ class WebTestCase(PostgresTestCase):
         self.assertEqual(len(self.app.dataframe), 1, "expected exactly one table")
         return self.app.dataframe[0].value
 
+    def metrics(self):
+        return {metric.label: metric.value for metric in self.app.metric}
+
+    def title(self):
+        return self.app.title[0].value
+
     def texts(self, elements):
         return [element.value for element in elements]
 
@@ -196,60 +298,53 @@ class WebTestCase(PostgresTestCase):
         self.assertEqual(len(self.app.exception), 0, self.texts(self.app.exception))
 
 
-class TestPages(WebTestCase):
-    """Every page and every option on it draws without an error."""
+class TestNavigation(WebTestCase):
+    """Every page and every tab draws without an error."""
 
-    def test_every_page_opens(self):
-        for page in PAGES:
+    def test_every_page_opens_with_its_title(self):
+        for page, title in PAGES.items():
             with self.subTest(page=page):
                 self.open_page(page)
+                self.assertEqual(self.title(), title)
                 self.assertEqual(self.texts(self.app.error), [])
 
-    def test_every_statistic(self):
-        self.open_page("Statistics")
-        for option in self.widget(self.app.selectbox, "Statistic").options:
-            with self.subTest(statistic=option):
-                self.choose("Statistic", option)
-                self.assertEqual(self.texts(self.app.error), [])
+    def test_every_tab_opens(self):
+        for page, (_key, labels) in TABS.items():
+            self.open_page(page)
+            for label in labels:
+                with self.subTest(page=page, tab=label):
+                    self.open_tab(page, label)
+                    self.assertEqual(self.texts(self.app.error), [])
 
-    def test_every_item_graph_question(self):
-        self.open_page("Item graph")
-        for option in self.widget(self.app.selectbox, "Question").options:
-            with self.subTest(question=option):
-                self.choose("Question", option)
-                self.assertEqual(self.texts(self.app.error), [])
+    def test_only_the_open_tab_runs(self):
+        self.open_page("items")
+        self.assertEqual(len(self.app.dataframe), 1)
+        self.assertEqual(self.table()["Item"].tolist(), ["whole milk", "bread", "butter"])
 
-    def test_every_chart(self):
-        self.open_page("Charts")
-        for chart in self.widget(self.app.radio, "Chart").options:
-            with self.subTest(chart=chart):
-                self.widget(self.app.radio, "Chart").set_value(chart).run()
-                self.assert_no_exception()
-                self.assertEqual(self.texts(self.app.error), [])
-
-    def test_data_page_shows_totals(self):
-        values = {metric.label: metric.value for metric in self.app.metric}
-        self.assertEqual(values["Baskets"], "4")
-        self.assertEqual(values["Purchases (CSV rows)"], "9")
-
-    def test_reload_needs_confirmation(self):
-        self.assertTrue(self.widget(self.app.button, "Load the sample data").disabled)
+    def test_overview_shows_the_key_figures(self):
+        self.assertEqual(self.title(), "Overview")
+        self.assertEqual(self.metrics()["Baskets"], "4")
+        self.assertEqual(self.metrics()["Purchases"], "9")
+        # The segment table and the pairs table.
+        self.assertEqual(len(self.app.dataframe), 2)
 
 
 class TestEmptyDataset(WebTestCase):
-    """A new dataset: only the Data page works, and it loads the sample data."""
+    """A new dataset: only the Dataset page is offered, and it loads the sample data."""
 
     rows = []
 
-    def test_other_pages_ask_to_load_first(self):
-        self.open_page("Statistics")
-        self.assertIn("The dataset is empty", self.texts(self.app.info)[0])
+    def test_only_the_dataset_page_is_offered(self):
+        self.open_page("items")
+        self.assertEqual(self.title(), "Dataset")
+        self.assertIn("This dataset is empty", self.texts(self.app.info)[0])
 
     def test_load_the_sample_data(self):
         self.assertFalse(self.widget(self.app.button, "Load the sample data").disabled)
         self.click("Load the sample data")
         self.assertIn("Loaded 6 rows", self.texts(self.app.success)[0])
         self.assertEqual(self.repository.get_totals()["baskets"], 3)
+        self.assertEqual(self.metrics()["Baskets"], "3")
 
     def test_missing_csv_is_reported(self):
         os.remove(self.services["loader"].csv_path)
@@ -257,12 +352,29 @@ class TestEmptyDataset(WebTestCase):
         self.assertIn("was not found", self.texts(self.app.error)[0])
 
 
+class TestDatasetPage(WebTestCase):
+    """The Dataset page of a loaded dataset."""
+
+    def setUp(self):
+        super().setUp()
+        self.open_page(DATASET_PAGE)
+
+    def test_shows_totals(self):
+        self.assertEqual(self.metrics()["Baskets"], "4")
+        self.assertEqual(self.metrics()["Purchases (CSV rows)"], "9")
+
+    def test_reload_needs_confirmation(self):
+        self.assertTrue(self.widget(self.app.button, "Load the sample data").disabled)
+        self.widget(self.app.checkbox, "I understand that my changes will be lost").check().run()
+        self.assertFalse(self.widget(self.app.button, "Load the sample data").disabled)
+
+
 class TestRecordsPage(WebTestCase):
     """Combined filters, sorting and the stored result."""
 
     def setUp(self):
         super().setUp()
-        self.open_page("Records")
+        self.open_page("records")
 
     def search(self):
         self.click("Search")
@@ -273,7 +385,8 @@ class TestRecordsPage(WebTestCase):
     def test_no_filters_shows_every_record(self):
         self.search()
         self.assertEqual(len(self.table()), 8)
-        self.assertIn("Found 8 records", self.texts(self.app.markdown)[-1])
+        self.assertEqual(self.metrics()["Records found"], "8")
+        self.assertEqual(self.metrics()["Baskets"], "4")
 
     def test_member_filter(self):
         self.widget(self.app.number_input, "Member number").set_value(1808)
@@ -300,7 +413,7 @@ class TestRecordsPage(WebTestCase):
     def test_sort_whole_result(self):
         self.search()
         self.choose("Sort by", "Quantity")
-        self.choose("Direction", DESCENDING)
+        self.segment("Direction", DESCENDING)
         self.assertEqual(self.table()["Quantity"].tolist()[0], 2)
 
     def test_result_kept_while_sorting(self):
@@ -309,29 +422,39 @@ class TestRecordsPage(WebTestCase):
         self.choose("Sort by", "Item")
         self.assertEqual(self.table()["Item"].tolist(), ["eggs", "whole milk"])
 
+    def test_paging(self):
+        self.search()
+        self.choose("Rows per page", 25)
+        # 8 rows fit on one page, so no page control is shown.
+        self.assertEqual(len(self.app.pagination), 0)
+        self.assertIn("Rows 1 to 8 of 8", self.texts(self.app.caption))
+
 
 class TestBasketsPage(WebTestCase):
     """Basket forms change the database, and the change is shown."""
 
     def setUp(self):
         super().setUp()
-        self.open_page("Baskets")
+        self.open_page("baskets")
 
-    def action(self, name, basket_id=None):
-        self.choose("Action", name)
-        if basket_id is not None:
-            self.widget(self.app.number_input, "Basket id").set_value(basket_id).run()
+    def find(self, basket_id, change=None):
+        """Type a basket id, then pick a change if one is given."""
+        self.widget(self.app.number_input, "Basket id").set_value(basket_id).run()
+        self.assert_no_exception()
+        if change is not None:
+            self.segment("Change", change)
 
     def test_view_basket(self):
-        self.action("View a basket", 1)
+        self.find(1)
         self.assertEqual(self.table()["Item"].tolist(), ["bread", "butter", "whole milk"])
+        self.assertIn("member 1000, 15-03-2015", self.texts(self.app.markdown)[0])
 
     def test_unknown_basket(self):
-        self.action("View a basket", 99)
+        self.find(99)
         self.assertIn("Basket 99 was not found.", self.texts(self.app.warning))
 
     def test_add_basket(self):
-        self.action("Add a basket")
+        self.open_tab("baskets", "Add a basket")
         self.widget(self.app.number_input, "Member number").set_value(3000)
         self.widget(self.app.date_input, "Date").set_value(date(2015, 5, 1))
         self.widget(self.app.multiselect, "Items").set_value(["soda", "eggs"]).run()
@@ -341,14 +464,14 @@ class TestBasketsPage(WebTestCase):
         self.assertIn((5, 3000, date(2015, 5, 1), "soda", 3), self.repository.get_basket(5))
 
     def test_add_basket_needs_items(self):
-        self.action("Add a basket")
+        self.open_tab("baskets", "Add a basket")
         self.widget(self.app.number_input, "Member number").set_value(3000)
         self.widget(self.app.date_input, "Date").set_value(date(2015, 5, 1))
         self.click("Add basket")
         self.assertIn("at least one item", self.texts(self.app.warning)[0])
 
     def test_second_basket_same_day_refused(self):
-        self.action("Add a basket")
+        self.open_tab("baskets", "Add a basket")
         self.widget(self.app.number_input, "Member number").set_value(1000)
         self.widget(self.app.date_input, "Date").set_value(date(2015, 3, 15))
         self.widget(self.app.multiselect, "Items").set_value(["soda"]).run()
@@ -356,47 +479,54 @@ class TestBasketsPage(WebTestCase):
         self.assertIn("already has a basket", self.texts(self.app.error)[0])
 
     def test_add_item(self):
-        self.action("Add an item to a basket", 4)
-        self.widget(self.app.selectbox, "Item").set_value("eggs").run()
+        self.find(4, "Add an item")
+        self.widget(self.app.selectbox, "Item").set_value("eggs")
         self.click("Add item")
         self.assertIn("eggs", [record[3] for record in self.repository.get_basket(4)])
 
+    def test_add_item_needs_an_item(self):
+        self.find(4, "Add an item")
+        self.click("Add item")
+        self.assertIn("Choose an item to add.", self.texts(self.app.warning))
+
     def test_change_date(self):
-        self.action("Change a basket's date", 4)
-        self.widget(self.app.date_input, "New date").set_value(date(2015, 6, 1)).run()
+        self.find(4, "Change the date")
+        self.widget(self.app.date_input, "New date").set_value(date(2015, 6, 1))
         self.click("Change date")
         self.assertIn("moved to 01-06-2015", self.texts(self.app.success)[0])
         self.assertEqual(self.repository.get_basket(4)[0][2], date(2015, 6, 1))
 
     def test_change_quantity(self):
-        self.action("Change an item's quantity", 1)
-        self.choose("Item in the basket", "bread")
+        self.find(1, "Change a quantity")
+        self.widget(self.app.selectbox, "Item in the basket").set_value("bread")
         self.widget(self.app.number_input, "New quantity").set_value(4)
         self.click("Change quantity")
         self.assertIn((1, 1000, date(2015, 3, 15), "bread", 4), self.repository.get_basket(1))
 
     def test_remove_item(self):
-        self.action("Remove an item from a basket", 1)
-        self.choose("Item in the basket", "butter")
+        self.find(1, "Remove an item")
+        self.widget(self.app.selectbox, "Item in the basket").set_value("butter")
         self.click("Remove item")
         self.assertNotIn("butter", [record[3] for record in self.repository.get_basket(1)])
 
     def test_remove_last_item_refused(self):
-        self.action("Remove an item from a basket", 4)
+        self.find(4, "Remove an item")
         self.click("Remove item")
         self.assertIn("last item", self.texts(self.app.error)[0])
         self.assertEqual(len(self.repository.get_basket(4)), 1)
 
     def test_delete_needs_the_tick(self):
-        self.action("Delete a basket", 4)
-        self.assertTrue(self.widget(self.app.button, "Delete basket").disabled)
-        self.widget(self.app.checkbox, "Yes, delete basket 4").check().run()
+        self.find(4, "Delete the basket")
+        self.click("Delete basket")
+        self.assertIn("Tick the box to confirm the delete.", self.texts(self.app.warning))
+        self.assertEqual(len(self.repository.get_basket(4)), 1)
+        self.widget(self.app.checkbox, "Yes, delete basket 4").check()
         self.click("Delete basket")
         self.assertEqual(self.repository.get_basket(4), [])
 
     def test_change_updates_item_graph(self):
-        self.action("Add an item to a basket", 4)
-        self.widget(self.app.selectbox, "Item").set_value("eggs").run()
+        self.find(4, "Add an item")
+        self.widget(self.app.selectbox, "Item").set_value("eggs")
         self.click("Add item")
         self.assertEqual(self.services["analytics"].graph.weight("soda", "eggs"), 1)
 
@@ -405,33 +535,50 @@ class TestStatisticsAndGraph(WebTestCase):
     """A few results checked against the sample data."""
 
     def test_trends_need_two_years(self):
-        self.open_page("Statistics")
-        self.choose("Statistic", "Items rising or falling between two years")
+        self.open_page("items")
+        self.open_tab("items", "Rising and falling")
         self.assertIn("two different years", self.texts(self.app.info)[0])
 
     def test_trends_rising_and_falling(self):
         self.repository.add_basket(1000, date(2014, 5, 1), {"soda": 1})
-        self.open_page("Statistics")
-        self.choose("Statistic", "Items rising or falling between two years")
+        self.open_page("items")
+        self.open_tab("items", "Rising and falling")
         # soda: 1 of 1 baskets in 2014, 1 of 4 in 2015, so it falls by 75 points.
-        self.widget(self.app.radio, "Show").set_value("Falling most").run()
+        self.segment("Show", FALLING)
         self.assertEqual(self.table().iloc[0].tolist(), ["soda", 100.0, 25.0, -75.0])
 
-    def test_most_purchased_items(self):
-        self.open_page("Statistics")
-        self.assertEqual(self.table()["Item"].tolist(), ["whole milk", "bread", "butter"])
-
     def test_how_many_rows(self):
-        self.open_page("Statistics")
+        self.open_page("items")
         self.widget(self.app.number_input, "How many rows").set_value(10).run()
         self.assertEqual(len(self.table()), 5)
 
+    def test_basket_size_figures(self):
+        self.open_page("activity")
+        self.open_tab("activity", "Basket sizes")
+        # Basket 1: whole milk x2, bread and butter; sizes count the quantity.
+        self.assertEqual(self.metrics()["Largest"], "4")
+
     def test_also_bought(self):
-        self.open_page("Item graph")
-        self.choose("Question", "Customers who bought this also bought...")
+        self.open_page("item-graph")
+        self.open_tab("item-graph", "Also bought")
         self.assertEqual(len(self.app.dataframe), 0)
         self.choose("Item", "bread")
         self.assertEqual(self.table()["Item"].tolist()[0], "whole milk")
+
+    def test_also_bought_by_lift(self):
+        self.open_page("item-graph")
+        self.open_tab("item-graph", "Also bought")
+        self.choose("Item", "bread")
+        self.segment("Rank by", LIFT)
+        self.widget(self.app.number_input, "Fewest shared baskets per pair").set_value(1).run()
+        self.assertEqual(self.table()["Item"].tolist()[0], "butter")
+
+    def test_pairs_by_lift_show_the_lift_columns(self):
+        self.open_page("item-graph")
+        self.segment("Rank by", LIFT)
+        self.widget(self.app.number_input, "Fewest shared baskets per pair").set_value(1).run()
+        self.assertEqual(list(self.table().columns),
+                         ["First item", "Second item", "Shared baskets", "Lift"])
 
 
 class TestWebIsolation(WebTestCase):
@@ -446,21 +593,24 @@ class TestWebIsolation(WebTestCase):
         self.other = BasketRepository(self.connection, other_id)
 
     def test_item_list_has_only_own_items(self):
-        self.open_page("Records")
+        self.open_page("records")
         self.assertNotIn("flour", self.widget(self.app.selectbox, "Item").options)
 
     def test_other_users_basket_not_found(self):
         other_basket = self.other.get_records(1)[0][0]
-        self.open_page("Baskets")
-        self.choose("Action", "Delete a basket")
+        self.open_page("baskets")
         self.widget(self.app.number_input, "Basket id").set_value(other_basket).run()
         self.assertIn(f"Basket {other_basket} was not found.", self.texts(self.app.warning))
         self.assertEqual(len(self.other.get_basket(other_basket)), 1)
 
     def test_search_returns_only_own_records(self):
-        self.open_page("Records")
+        self.open_page("records")
         self.click("Search")
         self.assertNotIn(3000, self.table()["Member"].tolist())
+
+    def test_overview_counts_only_own_data(self):
+        self.open_page(HOME_PAGE)
+        self.assertEqual(self.metrics()["Members"], "3")
 
 
 if __name__ == "__main__":

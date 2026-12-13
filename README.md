@@ -42,7 +42,7 @@ Both start the PostgreSQL database (service `db`) if it is not running and wait 
 accepts connections. They can run at the same time.
 
 On the first run the database is empty. The menu loads the dataset straight away; the web
-app shows a **Load the sample data** button on its Data page. Either way the program reads
+app shows a **Load the sample data** button on its Dataset page. Either way the program reads
 `data/raw/Supermarket_dataset_PAI.csv`, checks its quality, saves the cleaned data and fills
 the database, which takes about two seconds. Later runs open the existing data, including
 any baskets changed in either front end.
@@ -54,21 +54,28 @@ To stop the database, run `docker compose down`. The data is kept in the Docker 
 
 ## Using the web app
 
-Choose a page in the sidebar:
+The app opens on the **Overview**. Choose another page in the sidebar; pages with several
+views show them as tabs. While the dataset is empty, only the **Dataset** page is offered.
 
-| Page | What it does |
-|---|---|
-| Data | Totals, and reloading the sample data (asks for a tick first, because it discards changed baskets) |
-| Records | Every filter of the menu's combined search in one form: member, item, start and end date, month, year, basket size (smallest, largest), purchases of the item (smallest, largest). Leave a filter empty to switch it off; with none, every record is shown |
-| Baskets | View, add or delete a basket; add or remove an item; change a date or a quantity |
-| Statistics | The same statistics as menu option 5 |
-| Item graph | The same item graph questions as menu option 6 |
-| Charts | The four charts, one at a time, each with a PNG download |
+| Section | Page | What it does |
+|---|---|---|
+| | Overview | Totals, baskets per month, the most purchased items, member segments and the pairs bought together most above chance |
+| Explore | Records | Every filter of the menu's combined search in one form: member, item, start and end date, month, year, basket size (smallest, largest), purchases of the item (smallest, largest). Leave a filter empty to switch it off; with none, every record is shown |
+| Explore | Charts | The four charts, one per tab, each with a PNG download |
+| Analyse | Items | Most and least purchased items, items rising or falling between two years, items bought again |
+| Analyse | Members | Most active members, member segments and their rules, the members in one segment |
+| Analyse | Activity | Baskets per month, average baskets by weekday and month, basket sizes |
+| Analyse | Item graph | Item pairs and "also bought", ranked by shared baskets or by lift; items within N steps; the most connected items |
+| Manage | Baskets | Find a basket by its id and add or remove an item, change its date or a quantity, or delete it; add a new basket |
+| Manage | Dataset | Totals, and reloading the sample data (asks for a tick first, because it discards changed baskets) |
 
 Every result is a table without a row limit. **Sort by** sorts the whole result by any
-column, ascending or descending; **Rows per page** and **Page** step through it; **Download
-all rows as CSV** saves the whole sorted result. Items are chosen from a list of the
-dataset's items, and dates with a date picker, so nothing has to be typed exactly.
+column, ascending or descending; **Rows per page** and the page buttons step through it;
+**Download CSV** saves the whole sorted result. (The download icon on the table itself
+saves only the rows on screen.) Tables show dates as DD-MM-YYYY, counts with thousands
+separators and percentages with a % sign; the CSV keeps the plain values. Items are chosen
+from a list of the dataset's items, and dates with a date picker, so nothing has to be
+typed exactly.
 
 ## Using the menu
 

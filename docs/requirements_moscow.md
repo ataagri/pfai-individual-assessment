@@ -129,7 +129,7 @@ the session 14 review, because the working app did not look professional.
 - [x] M44 Streamlit app: every CLI feature, plus tables with no row cap, paging and sorting
       by any column (text A to Z, numbers and dates up or down), combined filters (M42),
       CSV download of any result, charts, CRUD forms, graph explorer (M39, M40, M41)
-- [ ] M52 Professional UI and UX for the Streamlit app: an overview dashboard as the home
+- [x] M52 Professional UI and UX for the Streamlit app: an overview dashboard as the home
       page, grouped navigation with icons, a theme matching the chart colours, views laid
       out on the page (tabs) instead of hidden behind drop-downs, formatted table columns
       (thousands, percentages, DD-MM-YYYY dates), compact table controls, tidy forms.

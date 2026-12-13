@@ -87,7 +87,8 @@ def get_services(config):
 
 def main():
     """Set up the page and run the web interface for this click."""
-    st.set_page_config(page_title="Supermarket baskets", layout="wide")
+    # No page_title: each page's own title names the browser tab.
+    st.set_page_config(layout="wide")
     config = read_config()
     start_logging(config)
     services = get_services(config)

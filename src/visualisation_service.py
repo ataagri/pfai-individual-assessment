@@ -19,8 +19,9 @@ BASKET_SIZES_FILE = "basket_sizes.png"
 WEEKDAY_MONTH_FILE = "weekday_month_heatmap.png"
 
 # Every chart shows one series, so one colour is enough and no legend is needed.
-# Text and gridlines are grey so the data stands out.
-BAR_COLOUR = "#257de0"
+# Text and gridlines are grey so the data stands out. BAR_COLOUR is also the web app's
+# primaryColor in .streamlit/config.toml, so charts and buttons match.
+BAR_COLOUR = "#1d6fd6"
 TEXT_COLOUR = "#666666"
 GRID_COLOUR = "#e7e7e7"
 

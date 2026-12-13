@@ -7,3 +7,22 @@ headless = true
 [browser]
 # Do not send usage statistics to Streamlit.
 gatherUsageStats = false
+
+[client]
+# Hide the developer menu (rerun, deploy); users of the app do not need it.
+toolbarMode = "viewer"
+
+# One locked light theme: the matplotlib charts are drawn on white, so a dark theme
+# would show them as white boxes.
+[theme]
+base = "light"
+# The charts' colour (BAR_COLOUR in src/visualisation_service.py). White button text on it
+# has a contrast of 4.9:1, above the 4.5:1 that WCAG AA asks for.
+primaryColor = "#1d6fd6"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f4f7fb"
+textColor = "#1f2933"
+borderColor = "#dbe2ea"
+dataframeHeaderBackgroundColor = "#eef3fa"
+baseRadius = "medium"
+paddingTop = "2rem"

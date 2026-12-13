@@ -266,10 +266,13 @@ insights, "common item combinations" and "customers who bought this also bought"
 - **Isolation (M48)**: every repository query has a test that puts data in two users'
   datasets and checks that one user's call never returns or changes the other's rows.
 - **Web pages** are tested with Streamlit's own `streamlit.testing.v1.AppTest` (part of
-  Streamlit, no extra package): `AppTest.from_function(web_app, args=(services,))` runs
-  `WebInterface` on services built on the test connection, so pages are driven with real
-  queries inside the rolled-back transaction. The table helpers (`sort_table`, `page_rows`,
-  `csv_bytes`) are static and tested without Streamlit. `AppTest` itself logs one
+  Streamlit, no extra package): `AppTest.from_function(web_app, args=(services, page))`
+  runs `WebInterface` on services built on the test connection, so pages are driven with
+  real queries inside the rolled-back transaction. AppTest cannot click a navigation link
+  to a function page, so a test opens a page by passing its URL path as `start_page`, and
+  opens a tab by setting the tab group's key (`ITEMS_TABS` and so on) in
+  `app.session_state`. The table helpers (`sort_table`, `page_rows`, `csv_bytes`,
+  `column_config`) are static and tested without Streamlit. `AppTest` itself logs one
   "missing ScriptRunContext" warning per test from its constructor; it is harmless.
 - Run all tests inside Docker (this sets `TEST_DATABASE_URL`):
   ```bash
@@ -289,6 +292,13 @@ docker compose run --rm app python main.py
 the log once per process (the script reruns on every click). In the web app a column name
 chosen for sorting goes only to pandas, never to SQL; items are chosen from
 `BasketRepository.get_item_names()`, so they cannot be misspelt.
+
+Since session 14b (M52): the pages are `WebInterface` methods passed to `st.navigation`,
+grouped Overview / Explore / Analyse / Manage; an empty dataset is offered only the Dataset
+page. A page's views are tabs created with `on_change="rerun"`, and only the open tab runs
+(`tab.open`). Each run shows at most one `show_table`, because its widgets have no keys and
+two identical toolbars would clash. Colours live in `.streamlit/config.toml`, never in CSS;
+`primaryColor` equals `BAR_COLOUR` in `visualisation_service.py`, so change both together.
 
 ## Users, datasets and deployment (phase 2 target)
 
