@@ -1,0 +1,9 @@
+# Streamlit settings. No secrets here: the Cognito settings go in secrets.toml (gitignored).
+
+[server]
+# Run as a server without trying to open a browser inside the container.
+headless = true
+
+[browser]
+# Do not send usage statistics to Streamlit.
+gatherUsageStats = false

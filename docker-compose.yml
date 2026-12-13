@@ -28,6 +28,9 @@ services:
     environment:
       DATABASE_URL: postgresql://supermarket:supermarket_local@db:5432/supermarket
       TEST_DATABASE_URL: postgresql://supermarket:supermarket_local@db:5432/supermarket_test
+    # The Streamlit app on http://localhost:8501, from this computer only.
+    ports:
+      - "127.0.0.1:8501:8501"
     # The project folder is mounted over the image's copy, so code changes and outputs
     # (charts, exports, log) appear without rebuilding.
     volumes:

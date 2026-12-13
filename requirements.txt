@@ -1,3 +1,4 @@
 pandas
 matplotlib
 psycopg[binary]
+streamlit

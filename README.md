@@ -2,15 +2,16 @@
 
 WM9QF-15 Programming for Artificial Intelligence, individual assignment.
 
-A command-line Python application that loads the supermarket basket dataset, cleans it,
-stores it in PostgreSQL, and provides search, CRUD, analytics, an item co-occurrence graph,
-charts and CSV exports. The application and its database run in Docker.
+A Python application that loads the supermarket basket dataset, cleans it, stores it in
+PostgreSQL, and provides search, CRUD, analytics, an item co-occurrence graph, charts and
+CSV exports. It has two front ends on the same classes: a Streamlit web app and a
+command-line menu. The application and its database run in Docker.
 
 ## Requirements
 
 - Docker Desktop (or Docker Engine with the Compose plugin). Nothing else needs installing:
   the image contains Python 3.12 and the packages in `requirements.txt` (pandas,
-  matplotlib and psycopg, the PostgreSQL driver). Everything else is the Python standard
+  matplotlib, psycopg, the PostgreSQL driver, and Streamlit for the web app). Everything else is the Python standard
   library (`csv`, `logging`, `unittest`, `heapq`, `collections`, `json`).
 
 ## Installation
@@ -23,22 +24,51 @@ docker compose build
 
 ## Running
 
+Web app:
+
+```bash
+docker compose up
+```
+
+Then open http://localhost:8501 in a browser. `Ctrl+C` in the terminal stops it.
+
+Command-line menu:
+
 ```bash
 docker compose run --rm app python main.py
 ```
 
-This starts the PostgreSQL database (service `db`) if it is not running, waits until it
-accepts connections, then opens the menu.
+Both start the PostgreSQL database (service `db`) if it is not running and wait until it
+accepts connections. They can run at the same time.
 
-On the first run the database is empty, so the program loads the dataset straight away: it
-reads `data/raw/Supermarket_dataset_PAI.csv`, prints a data quality report, saves the cleaned
-data and fills the database. This takes about two seconds. Later runs open the existing data,
-including any baskets changed in the menu.
+On the first run the database is empty. The menu loads the dataset straight away; the web
+app shows a **Load the sample data** button on its Data page. Either way the program reads
+`data/raw/Supermarket_dataset_PAI.csv`, checks its quality, saves the cleaned data and fills
+the database, which takes about two seconds. Later runs open the existing data, including
+any baskets changed in either front end.
 
-The program works on one local user's dataset; there is no login in the command-line app.
+Both front ends work on the same local user's dataset; there is no login yet.
 
 To stop the database, run `docker compose down`. The data is kept in the Docker volume
 `db_data`; `docker compose down -v` deletes it, and the next run loads the CSV again.
+
+## Using the web app
+
+Choose a page in the sidebar:
+
+| Page | What it does |
+|---|---|
+| Data | Totals, and reloading the sample data (asks for a tick first, because it discards changed baskets) |
+| Records | Every filter of the menu's combined search in one form: member, item, start and end date, month, year, basket size (smallest, largest), purchases of the item (smallest, largest). Leave a filter empty to switch it off; with none, every record is shown |
+| Baskets | View, add or delete a basket; add or remove an item; change a date or a quantity |
+| Statistics | The same statistics as menu option 5 |
+| Item graph | The same item graph questions as menu option 6 |
+| Charts | The four charts, one at a time, each with a PNG download |
+
+Every result is a table without a row limit. **Sort by** sorts the whole result by any
+column, ascending or descending; **Rows per page** and **Page** step through it; **Download
+all rows as CSV** saves the whole sorted result. Items are chosen from a list of the
+dataset's items, and dates with a date picker, so nothing has to be typed exactly.
 
 ## Using the menu
 
@@ -77,9 +107,10 @@ Input formats:
 | `data/processed/cleaned_baskets.csv` | Option 1: the cleaned dataset |
 | `outputs/charts/top_items.png`, `monthly_baskets.png`, `basket_sizes.png`, `weekday_month_heatmap.png` | Option 8 |
 | `outputs/exports/member_records.csv`, `item_records.csv`, `date_range_records.csv`, `combined_filter_records.csv` | Option 7, one file per filter (a single date counts as a date range). A new export replaces the previous one |
-| `outputs/logs/activity.log` | Every run: menu choices, refused input and errors |
+| `outputs/logs/activity.log` | Every run of either front end: actions, refused input and errors |
 
-Missing folders are created when first needed. The project folder is mounted into the
+The web app writes no chart or export files: its charts and tables are downloaded through
+the browser instead. Missing folders are created when first needed. The project folder is mounted into the
 container, so these files appear in the project folder on your computer. The database itself
 is in the Docker volume `db_data`, not in a file.
 
@@ -117,7 +148,9 @@ start empty and never change the application's data. Run outside Docker, without
 
 | Folder | Contents |
 |---|---|
-| `main.py` | Entry point: creates the objects and starts the menu |
+| `main.py` | Entry point of the menu: creates the objects and starts it |
+| `streamlit_app.py` | Entry point of the web app: one database connection per browser session |
+| `.streamlit/config.toml` | Streamlit settings (no secrets) |
 | `Dockerfile`, `docker-compose.yml` | The application image, and the `app` and `db` services |
 | `db/init/` | SQL run once when the database volume is created (makes the test database) |
 | `src/` | Application classes, one per module |
@@ -134,7 +167,9 @@ start empty and never change the application's data. Run outside Docker, without
 | `Cannot start: config.json was not found` | Run the program from the project folder |
 | `Cannot connect to the Docker daemon` | Start Docker Desktop and try again |
 | `Bind for 127.0.0.1:5432 failed: port is already allocated` | Another PostgreSQL uses port 5432. Stop it, or change the first `5432` under `ports` in `docker-compose.yml` |
+| `Bind for 127.0.0.1:8501 failed: port is already allocated` | Another Streamlit app uses port 8501. Stop it, or change the first `8501` under `ports` in `docker-compose.yml` and open that port instead |
+| Web app: `The connection to the database was lost` | The database restarted. Reload the browser page |
 | `Cannot start: the DATABASE_URL environment variable is not set` | Start the program with `docker compose run`, which sets it |
 | `Cannot start: the database could not be reached` | Run `docker compose up -d db`, wait a few seconds, then try again |
 | `ModuleNotFoundError` after `requirements.txt` changed | Rebuild the image with `docker compose build` |
-| `There is no item called '...'` | Check the spelling against the `itemDescription` column of the dataset; the program cannot list all 167 names yet |
+| `There is no item called '...'` (menu) | Check the spelling against the `itemDescription` column of the dataset, or pick the item from the list in the web app |
