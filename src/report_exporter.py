@@ -14,6 +14,7 @@ logger = logging.getLogger(__name__)
 MEMBER_EXPORT_FILE = "member_records.csv"
 ITEM_EXPORT_FILE = "item_records.csv"
 DATE_RANGE_EXPORT_FILE = "date_range_records.csv"
+COMBINED_EXPORT_FILE = "combined_filter_records.csv"
 
 
 class ReportExporter:
@@ -36,7 +37,7 @@ class ReportExporter:
 
         Args:
             records: tuples in RECORD_COLUMNS order, from find_by_member,
-                find_by_item or find_by_date_range.
+                find_by_item, find_by_date_range or find_records.
             file_name: one of the file name constants, for example MEMBER_EXPORT_FILE.
 
         Returns:

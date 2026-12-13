@@ -254,6 +254,130 @@ class BasketRepository:
         """
         return self.find_by_date_range(day, day)
 
+    # ----- Combined filters (M42) -----
+
+    def find_records(self, member_id=None, item_name=None, start_date=None, end_date=None,
+                     month=None, year=None, min_basket_size=None, max_basket_size=None,
+                     min_item_purchases=None, max_item_purchases=None):
+        """Return the records that match every filter given; None switches a filter off.
+
+        It is one fixed query: each filter is written as "value IS NULL OR condition",
+        so a filter left as None is true for every row. No SQL text is ever built from
+        the user's choices. With no filters at all it returns the whole dataset.
+
+        Basket size is the size of the whole basket the record is in (items bought,
+        repeats included), and item purchases is how often the item was bought in the
+        whole dataset, so neither changes with the other filters.
+
+        Args:
+            member_id: one member number.
+            item_name: one item, upper or lower case.
+            start_date, end_date: first and last day, datetime.date values, both
+                included.
+            month: 1 to 12, in any year.
+            year: for example 2015.
+            min_basket_size, max_basket_size: basket size limits, both included.
+            min_item_purchases, max_item_purchases: limits on the item's total
+                purchases, both included.
+
+        Returns:
+            list of tuples in RECORD_COLUMNS order, oldest basket first.
+
+        Raises:
+            TypeError: if a date is not a datetime.date.
+            ValueError: if a start is after its end, a minimum above its maximum, or
+                the month is not 1 to 12.
+        """
+        self.check_filters(
+            start_date, end_date, month,
+            [(min_basket_size, max_basket_size), (min_item_purchases, max_item_purchases)],
+        )
+        filters = {
+            "dataset_id": self.dataset_id,
+            "member_id": member_id,
+            "item_name": item_name,
+            "start_date": start_date,
+            "end_date": end_date,
+            "month": month,
+            "year": year,
+            "min_basket_size": min_basket_size,
+            "max_basket_size": max_basket_size,
+            "min_item_purchases": min_item_purchases,
+            "max_item_purchases": max_item_purchases,
+        }
+        # CAST tells PostgreSQL the type of a NULL parameter, which it cannot guess.
+        records = self.connection.execute(
+            """WITH basket_sizes AS (
+                   SELECT b.basket_id, SUM(bi.quantity) AS basket_size
+                   FROM baskets b
+                   JOIN basket_items bi ON bi.basket_id = b.basket_id
+                   WHERE b.dataset_id = %(dataset_id)s
+                   GROUP BY b.basket_id
+               ),
+               item_purchases AS (
+                   SELECT i.item_id, SUM(bi.quantity) AS purchases
+                   FROM items i
+                   JOIN basket_items bi ON bi.item_id = i.item_id
+                   WHERE i.dataset_id = %(dataset_id)s
+                   GROUP BY i.item_id
+               )
+               SELECT b.basket_id, b.member_id, b.basket_date, i.item_name, bi.quantity
+               FROM basket_items bi
+               JOIN baskets b ON b.basket_id = bi.basket_id
+               JOIN items i ON i.item_id = bi.item_id
+               JOIN basket_sizes bs ON bs.basket_id = b.basket_id
+               JOIN item_purchases ip ON ip.item_id = i.item_id
+               WHERE b.dataset_id = %(dataset_id)s
+                 AND (CAST(%(member_id)s AS INTEGER) IS NULL
+                      OR b.member_id = %(member_id)s)
+                 AND (CAST(%(item_name)s AS TEXT) IS NULL
+                      OR i.item_name = lower(%(item_name)s))
+                 AND (CAST(%(start_date)s AS DATE) IS NULL
+                      OR b.basket_date >= %(start_date)s)
+                 AND (CAST(%(end_date)s AS DATE) IS NULL
+                      OR b.basket_date <= %(end_date)s)
+                 AND (CAST(%(month)s AS INTEGER) IS NULL
+                      OR EXTRACT(MONTH FROM b.basket_date) = %(month)s)
+                 AND (CAST(%(year)s AS INTEGER) IS NULL
+                      OR EXTRACT(YEAR FROM b.basket_date) = %(year)s)
+                 AND (CAST(%(min_basket_size)s AS INTEGER) IS NULL
+                      OR bs.basket_size >= %(min_basket_size)s)
+                 AND (CAST(%(max_basket_size)s AS INTEGER) IS NULL
+                      OR bs.basket_size <= %(max_basket_size)s)
+                 AND (CAST(%(min_item_purchases)s AS INTEGER) IS NULL
+                      OR ip.purchases >= %(min_item_purchases)s)
+                 AND (CAST(%(max_item_purchases)s AS INTEGER) IS NULL
+                      OR ip.purchases <= %(max_item_purchases)s)
+               ORDER BY b.basket_date, b.basket_id, i.item_name""",
+            filters,
+        ).fetchall()
+        logger.info("Combined filter %s: %d records", filters, len(records))
+        return records
+
+    def check_filters(self, start_date, end_date, month, limit_pairs):
+        """Refuse combined filters that can never match, with a clear message.
+
+        Args:
+            start_date, end_date: datetime.date values or None.
+            month: 1 to 12 or None.
+            limit_pairs: list of (minimum, maximum) tuples; either may be None.
+
+        Raises:
+            TypeError: if a date is not a datetime.date.
+            ValueError: if a start is after its end, a minimum above its maximum, or
+                the month is not 1 to 12.
+        """
+        for day in (start_date, end_date):
+            if day is not None:
+                self.check_date(day)
+        if start_date is not None and end_date is not None and start_date > end_date:
+            raise ValueError("The start date must not be after the end date.")
+        if month is not None and not 1 <= month <= 12:
+            raise ValueError("The month must be from 1 to 12.")
+        for minimum, maximum in limit_pairs:
+            if minimum is not None and maximum is not None and minimum > maximum:
+                raise ValueError("A minimum must not be above its maximum.")
+
     # ----- Add, update and delete (M10) -----
 
     def add_basket(self, member_id, basket_date, items):
@@ -616,6 +740,24 @@ class BasketRepository:
                WHERE dataset_id = %s
                GROUP BY basket_date
                ORDER BY basket_date""",
+            (self.dataset_id,),
+        ).fetchall()
+
+    def get_item_baskets_by_year(self):
+        """Count, for each item and year, the baskets that contain the item.
+
+        Returns:
+            list of (item_name, year, baskets) tuples, ordered by item, then year.
+        """
+        return self.connection.execute(
+            """SELECT i.item_name, CAST(EXTRACT(YEAR FROM b.basket_date) AS INTEGER) AS year,
+                      COUNT(*) AS baskets
+               FROM basket_items bi
+               JOIN baskets b ON b.basket_id = bi.basket_id
+               JOIN items i ON i.item_id = bi.item_id
+               WHERE b.dataset_id = %s
+               GROUP BY i.item_name, year
+               ORDER BY i.item_name, year""",
             (self.dataset_id,),
         ).fetchall()
 

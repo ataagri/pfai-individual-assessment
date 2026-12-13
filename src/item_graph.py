@@ -16,6 +16,10 @@ class ItemGraph:
     adjacency list: a dict mapping each item to a dict of {neighbour: weight}. Every
     edge is stored in both directions, so an item's neighbours are one lookup away.
 
+    It also counts how many baskets contain each item, and how many baskets there are,
+    so it can say whether two items are bought together more often than chance
+    (support, confidence and lift).
+
     Item names must match the stored names exactly (lower case). The graph does no
     text cleaning; DataCleaner already did it.
     """
@@ -23,6 +27,8 @@ class ItemGraph:
     def __init__(self):
         """Start with an empty graph."""
         self.adjacency = {}
+        self.item_baskets = {}
+        self.basket_count = 0
 
     def build(self, basket_rows):
         """Rebuild the graph from (basket_id, item_name) rows, replacing any old graph.
@@ -35,6 +41,8 @@ class ItemGraph:
                 BasketRepository.get_basket_item_names(). Order does not matter.
         """
         self.adjacency = {}
+        self.item_baskets = {}
+        self.basket_count = 0
         baskets = defaultdict(list)
         for basket_id, item_name in basket_rows:
             baskets[basket_id].append(item_name)
@@ -59,8 +67,13 @@ class ItemGraph:
         # A set removes a repeated name, which would otherwise join an item to itself.
         # Sorting makes the order the same on every run, because set order is not.
         unique_items = sorted(set(item_names))
+        # An empty basket would lower every support and lift without adding an item.
+        if not unique_items:
+            return
+        self.basket_count += 1
         for item_name in unique_items:
             self.adjacency.setdefault(item_name, {})
+            self.item_baskets[item_name] = self.item_baskets.get(item_name, 0) + 1
         for first, second in combinations(unique_items, 2):
             self.add_edge(first, second)
 
@@ -111,6 +124,44 @@ class ItemGraph:
         """
         if not self.has_item(item_name):
             raise ValueError(f"Unknown item: {item_name}")
+
+    # ----- Association measures (M41) -----
+
+    def support(self, first, second):
+        """Return the share of all baskets that contain both items (0 to 1).
+
+        Big-O: O(1).
+
+        Raises:
+            ValueError: if either item is not in the graph.
+        """
+        return self.weight(first, second) / self.basket_count
+
+    def confidence(self, first, second):
+        """Return the share of baskets with first that also contain second (0 to 1).
+
+        This is the rule "first, so also second"; it is not symmetric.
+        Big-O: O(1).
+
+        Raises:
+            ValueError: if either item is not in the graph.
+        """
+        return self.weight(first, second) / self.item_baskets[first]
+
+    def lift(self, first, second):
+        """Return how many times more often the items are bought together than chance.
+
+        lift = confidence(first, second) / share of all baskets with second. 1 means
+        no link, above 1 bought together more than if they were independent, below 1
+        less. The same in both directions. Big-O: O(1).
+
+        Raises:
+            ValueError: if either item is not in the graph.
+        """
+        # confidence() first: it refuses an unknown item before item_baskets is read.
+        confidence = self.confidence(first, second)
+        second_share = self.item_baskets[second] / self.basket_count
+        return confidence / second_share
 
     def top_related(self, item_name, k):
         """Return the k items most often bought in the same basket as item_name.
@@ -178,6 +229,74 @@ class ItemGraph:
         if k < 1:
             raise ValueError("The number of pairs must be at least 1.")
         return heapq.nlargest(k, self.edge_list(), key=lambda edge: edge[2])
+
+    def top_related_by_lift(self, item_name, k, min_shared):
+        """Return the k items with the highest lift with item_name.
+
+        Unlike top_related, an item that is in many baskets (whole milk) does not win
+        just by being popular. Pairs shared by fewer than min_shared baskets are
+        skipped, because one shared basket between two rare items gives a huge lift
+        by chance.
+
+        Big-O: O(d log k), where d is the item's number of neighbours, as top_related.
+
+        Args:
+            item_name: the item to start from, as stored (lower case).
+            k: how many related items to return (at least 1).
+            min_shared: the fewest shared baskets a pair needs (at least 1).
+
+        Returns:
+            list of (item_name, shared_baskets, lift) tuples, highest lift first.
+
+        Raises:
+            ValueError: if the item is not in the graph, or k or min_shared is less
+                than 1.
+        """
+        self.require_item(item_name)
+        self.check_ranking_limits(k, min_shared)
+        rows = []
+        for other, shared in self.adjacency[item_name].items():
+            if shared >= min_shared:
+                rows.append((other, shared, self.lift(item_name, other)))
+        return heapq.nlargest(k, rows, key=lambda row: row[2])
+
+    def top_pairs_by_lift(self, k, min_shared):
+        """Return the k pairs of items with the highest lift.
+
+        Pairs shared by fewer than min_shared baskets are skipped, as in
+        top_related_by_lift.
+
+        Big-O: O(V + E log k), as top_pairs.
+
+        Args:
+            k: how many pairs to return (at least 1).
+            min_shared: the fewest shared baskets a pair needs (at least 1).
+
+        Returns:
+            list of (first_item, second_item, shared_baskets, lift) tuples, highest
+            lift first.
+
+        Raises:
+            ValueError: if k or min_shared is less than 1.
+        """
+        self.check_ranking_limits(k, min_shared)
+        rows = []
+        for first, second, shared in self.edge_list():
+            if shared >= min_shared:
+                rows.append((first, second, shared, self.lift(first, second)))
+        return heapq.nlargest(k, rows, key=lambda row: row[3])
+
+    @staticmethod
+    def check_ranking_limits(k, min_shared):
+        """Refuse a k or a min_shared below 1.
+
+        Raises:
+            ValueError: if either is less than 1.
+        """
+        if k < 1:
+            raise ValueError("The number of results must be at least 1.")
+        if min_shared < 1:
+            raise ValueError("The number of shared baskets must be at least 1.")
 
     def breadth_first_search(self, start_item, max_depth, min_shared=1):
         """Return the items that can be reached from start_item in at most max_depth steps.

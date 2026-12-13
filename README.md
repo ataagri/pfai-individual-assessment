@@ -50,12 +50,12 @@ Ctrl+D leaves the program cleanly.
 |---|---|
 | 1 Load or refresh the data | Reloads the CSV, cleans it and replaces the database. Asks first, because it discards baskets changed in the menu |
 | 2 View records | Shows the first records in date order, up to 100 |
-| 3 Search and filter records | By member number, item name, one date, or a date range |
+| 3 Search and filter records | By member number, item name, one date, or a date range; or combined filters: any mix of member, item, start and end date, month, year, basket size (smallest, largest) and how often the item was bought (smallest, largest). Press Enter to skip a filter |
 | 4 Add, change or delete baskets | View, add or delete a basket; add or remove an item; change a date or a quantity |
-| 5 Statistics | Totals, most and least purchased items, most active members, baskets per month, basket sizes |
-| 6 Item graph | The most common item pairs; the items most often bought with a chosen item; the items linked to an item within a number of steps, following only links shared by at least a chosen number of baskets (breadth-first search); the most connected items, by number of linked items and by shared baskets |
+| 5 Statistics | Totals, most and least purchased items, most active members, baskets per month, basket sizes, average baskets per day by weekday and month, items whose share of baskets rose or fell most between two years |
+| 6 Item graph | The most common item pairs; the items most often bought with a chosen item; the items linked to an item within a number of steps, following only links shared by at least a chosen number of baskets (breadth-first search); the most connected items, by number of linked items and by shared baskets; the pairs with the highest lift, and the items bought with a chosen item most above chance (lift), counting only pairs shared by at least a chosen number of baskets |
 | 7 Export filtered records to CSV | Runs a search (as in option 3) and saves the result |
-| 8 Save charts | Saves the three charts as PNG files |
+| 8 Save charts | Saves the four charts as PNG files |
 | 0 Exit | Closes the database and the log file |
 
 Input formats:
@@ -65,14 +65,18 @@ Input formats:
 - **Item names** must match a name in the dataset; capitals do not matter. For example
   `whole milk`, `brown bread`, `other vegetables`. There is no item called `bread`.
 - **Member numbers** are whole numbers, for example `1808`.
+- **Lift** says how many times more often two items are bought together than if they
+  were unrelated: 1 means no link. Pairs from only a few baskets can have a very high lift
+  by chance, so the lift options ask for a minimum number of shared baskets; 30 works well
+  on the sample data.
 
 ## Output files
 
 | File | Written by |
 |---|---|
 | `data/processed/cleaned_baskets.csv` | Option 1: the cleaned dataset |
-| `outputs/charts/top_items.png`, `monthly_baskets.png`, `basket_sizes.png` | Option 8 |
-| `outputs/exports/member_records.csv`, `item_records.csv`, `date_range_records.csv` | Option 7, one file per filter (a single date counts as a date range). A new export replaces the previous one |
+| `outputs/charts/top_items.png`, `monthly_baskets.png`, `basket_sizes.png`, `weekday_month_heatmap.png` | Option 8 |
+| `outputs/exports/member_records.csv`, `item_records.csv`, `date_range_records.csv`, `combined_filter_records.csv` | Option 7, one file per filter (a single date counts as a date range). A new export replaces the previous one |
 | `outputs/logs/activity.log` | Every run: menu choices, refused input and errors |
 
 Missing folders are created when first needed. The project folder is mounted into the

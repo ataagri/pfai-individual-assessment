@@ -351,6 +351,126 @@ class TestAnalyticsQueries(RepositoryTestCase):
         )
 
 
+# SAMPLE_ROWS as find_records returns them, oldest basket first. Basket sizes: basket 1
+# holds 3 (sausage 1, whole milk 2), baskets 2 and 3 hold 1. Item purchases: whole milk
+# 3, sausage 1, tropical fruit 1.
+SAUSAGE = (1, 1000, date(2015, 3, 15), "sausage", 1)
+MILK_MARCH = (1, 1000, date(2015, 3, 15), "whole milk", 2)
+FRUIT = (3, 1808, date(2015, 7, 21), "tropical fruit", 1)
+MILK_NOVEMBER = (2, 1000, date(2015, 11, 25), "whole milk", 1)
+
+
+class TestCombinedFilter(RepositoryTestCase):
+    """M42: any mix of filters in one fixed query; None switches a filter off."""
+
+    def test_no_filters_returns_everything(self):
+        self.assertEqual(
+            self.repository.find_records(), [SAUSAGE, MILK_MARCH, FRUIT, MILK_NOVEMBER]
+        )
+
+    def test_member(self):
+        self.assertEqual(
+            self.repository.find_records(member_id=1000), [SAUSAGE, MILK_MARCH, MILK_NOVEMBER]
+        )
+
+    def test_item_ignores_case(self):
+        self.assertEqual(
+            self.repository.find_records(item_name="Whole Milk"), [MILK_MARCH, MILK_NOVEMBER]
+        )
+
+    def test_start_date_only(self):
+        self.assertEqual(
+            self.repository.find_records(start_date=date(2015, 7, 21)), [FRUIT, MILK_NOVEMBER]
+        )
+
+    def test_end_date_only(self):
+        self.assertEqual(
+            self.repository.find_records(end_date=date(2015, 7, 21)),
+            [SAUSAGE, MILK_MARCH, FRUIT],
+        )
+
+    def test_date_range_includes_both_ends(self):
+        day = date(2015, 7, 21)
+        self.assertEqual(self.repository.find_records(start_date=day, end_date=day), [FRUIT])
+
+    def test_month(self):
+        self.assertEqual(self.repository.find_records(month=11), [MILK_NOVEMBER])
+
+    def test_year(self):
+        self.assertEqual(self.repository.find_records(year=2014), [])
+        self.assertEqual(len(self.repository.find_records(year=2015)), 4)
+
+    def test_basket_size_counts_the_whole_basket(self):
+        # Sausage was bought once, but in a basket of 3 items.
+        self.assertEqual(
+            self.repository.find_records(min_basket_size=2), [SAUSAGE, MILK_MARCH]
+        )
+        self.assertEqual(
+            self.repository.find_records(max_basket_size=1), [FRUIT, MILK_NOVEMBER]
+        )
+
+    def test_item_purchases_count_the_whole_dataset(self):
+        self.assertEqual(
+            self.repository.find_records(min_item_purchases=3), [MILK_MARCH, MILK_NOVEMBER]
+        )
+        self.assertEqual(self.repository.find_records(max_item_purchases=1), [SAUSAGE, FRUIT])
+
+    def test_limits_include_both_ends(self):
+        records = self.repository.find_records(min_basket_size=3, max_basket_size=3)
+        self.assertEqual(records, [SAUSAGE, MILK_MARCH])
+
+    def test_filters_combine(self):
+        self.assertEqual(
+            self.repository.find_records(member_id=1000, item_name="whole milk", month=3),
+            [MILK_MARCH],
+        )
+        self.assertEqual(
+            self.repository.find_records(member_id=1000, max_basket_size=1, year=2015),
+            [MILK_NOVEMBER],
+        )
+
+    def test_filters_that_exclude_each_other(self):
+        self.assertEqual(self.repository.find_records(member_id=1808, item_name="sausage"), [])
+
+    def test_unknown_item_finds_nothing(self):
+        self.assertEqual(self.repository.find_records(item_name="caviar"), [])
+
+    def test_input_cannot_inject_sql(self):
+        self.assertEqual(self.repository.find_records(item_name="x' OR '1'='1"), [])
+
+    def test_start_after_end_refused(self):
+        with self.assertRaises(ValueError):
+            self.repository.find_records(start_date=date(2015, 12, 1), end_date=date(2015, 1, 1))
+
+    def test_month_out_of_range_refused(self):
+        for month in (0, 13):
+            with self.assertRaises(ValueError):
+                self.repository.find_records(month=month)
+
+    def test_minimum_above_maximum_refused(self):
+        with self.assertRaises(ValueError):
+            self.repository.find_records(min_basket_size=3, max_basket_size=2)
+        with self.assertRaises(ValueError):
+            self.repository.find_records(min_item_purchases=3, max_item_purchases=2)
+
+    def test_text_date_refused(self):
+        with self.assertRaises(TypeError):
+            self.repository.find_records(start_date="2015-03-15")
+
+    def test_is_logged(self):
+        with self.assertLogs("src.basket_repository", level="INFO") as logs:
+            self.repository.find_records(member_id=1808)
+        self.assertIn("1 records", logs.output[0])
+
+    def test_item_baskets_by_year(self):
+        self.repository.add_basket(1808, date(2014, 5, 1), {"whole milk": 4})
+        self.assertEqual(
+            self.repository.get_item_baskets_by_year(),
+            [("sausage", 2015, 1), ("tropical fruit", 2015, 1),
+             ("whole milk", 2014, 1), ("whole milk", 2015, 2)],
+        )
+
+
 # A second user's dataset. Member 1000 and whole milk exist in both datasets; flour and
 # member 3000 only here. Loaded after SAMPLE_ROWS, its baskets get ids 4 and 5.
 OTHER_ROWS = [
@@ -465,6 +585,26 @@ class TestDatasetIsolation(RepositoryTestCase):
 
     def test_top_members(self):
         self.assertEqual(self.repository.top_members(5), [(1000, 2, 4), (1808, 1, 1)])
+
+    def test_find_records_with_no_filters(self):
+        basket_ids = {record[0] for record in self.repository.find_records()}
+        self.assertEqual(basket_ids, {1, 2, 3})
+
+    def test_find_records_of_other_dataset(self):
+        self.assertEqual(self.repository.find_records(member_id=3000), [])
+        self.assertEqual(self.repository.find_records(item_name="flour"), [])
+        self.assertEqual(self.repository.find_records(year=2014), [])
+
+    def test_find_records_counts_purchases_in_own_dataset(self):
+        # Whole milk has 3 purchases here and 5 in the other dataset.
+        self.assertEqual(self.repository.find_records(min_item_purchases=4), [])
+        self.assertEqual(self.repository.find_records(min_basket_size=4), [])
+
+    def test_item_baskets_by_year(self):
+        self.assertEqual(
+            self.repository.get_item_baskets_by_year(),
+            [("sausage", 2015, 1), ("tropical fruit", 2015, 1), ("whole milk", 2015, 2)],
+        )
 
 
 if __name__ == "__main__":

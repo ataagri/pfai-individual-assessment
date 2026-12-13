@@ -130,12 +130,24 @@ class TestBasketSize(AnalyticsTestCase):
 
 
 class TestCombinations(AnalyticsTestCase):
-    """M18: common pairs with their share of all baskets."""
+    """M18, M41: common pairs with their share of all baskets and their lift."""
 
     def test_common_combinations(self):
         pairs = self.analytics.common_combinations(2)
-        self.assertEqual(pairs[0], ("bread", "whole milk", 2, 50.0))
-        self.assertEqual(pairs[1], ("bread", "butter", 1, 25.0))
+        self.assertEqual(pairs[0][:4], ("bread", "whole milk", 2, 50.0))
+        self.assertEqual(pairs[1][:4], ("bread", "butter", 1, 25.0))
+        # Lift = shared * baskets / (baskets with each): 2*4/(2*3) and 1*4/(2*1).
+        self.assertAlmostEqual(pairs[0][4], 4 / 3)
+        self.assertAlmostEqual(pairs[1][4], 2.0)
+
+    def test_strongest_pairs_by_lift(self):
+        pairs = self.analytics.strongest_pairs(2, 1)
+        self.assertEqual([pair[:3] for pair in pairs],
+                         [("bread", "butter", 1), ("bread", "whole milk", 2)])
+
+    def test_strongest_pairs_min_shared(self):
+        pairs = self.analytics.strongest_pairs(5, 2)
+        self.assertEqual([pair[:3] for pair in pairs], [("bread", "whole milk", 2)])
 
     def test_zero_k_refused(self):
         with self.assertRaises(ValueError):
@@ -151,6 +163,7 @@ class TestAlsoBought(AnalyticsTestCase):
         # Whole milk is in 3 baskets; bread is in 2 of them.
         self.assertAlmostEqual(related[0][2], 200 / 3)
         self.assertAlmostEqual(related[1][2], 100 / 3)
+        self.assertAlmostEqual(related[0][3], 4 / 3)
 
     def test_name_case_ignored(self):
         self.assertEqual(self.analytics.also_bought("Whole Milk", 1)[0][0], "bread")
@@ -174,12 +187,129 @@ class TestAlsoBought(AnalyticsTestCase):
         self.repository.add_basket(3000, date(2015, 5, 1), {"soda": 1, "eggs": 1})
         self.assertEqual(self.analytics.also_bought("soda", 1), [])
         self.analytics.refresh_graph()
-        self.assertEqual(self.analytics.also_bought("soda", 1), [("eggs", 1, 50.0)])
+        related = self.analytics.also_bought("soda", 1)
+        self.assertEqual(related[0][:3], ("eggs", 1, 50.0))
+        # 5 baskets now; soda and eggs are in 2 each: 1*5/(2*2).
+        self.assertAlmostEqual(related[0][3], 1.25)
 
     def test_also_bought_is_logged(self):
         with self.assertLogs("src.basket_analytics", level="INFO") as logs:
             self.analytics.also_bought("whole milk", 2)
         self.assertIn("Also bought with whole milk: 2 items", logs.output[0])
+
+
+class TestAlsoBoughtByLift(AnalyticsTestCase):
+    """M41: "also bought" ranked by lift."""
+
+    def test_highest_lift_first(self):
+        related = self.analytics.also_bought_by_lift("Bread", 2, 1)
+        self.assertEqual([row[:3] for row in related],
+                         [("butter", 1, 50.0), ("whole milk", 2, 100.0)])
+        self.assertAlmostEqual(related[0][3], 2.0)
+
+    def test_min_shared(self):
+        related = self.analytics.also_bought_by_lift("bread", 5, 2)
+        self.assertEqual([row[0] for row in related], ["whole milk"])
+
+    def test_item_in_no_basket(self):
+        self.repository.delete_basket(4)
+        self.analytics.refresh_graph()
+        self.assertEqual(self.analytics.also_bought_by_lift("soda", 3, 1), [])
+
+    def test_unknown_item_refused(self):
+        with self.assertRaises(ValueError):
+            self.analytics.also_bought_by_lift("caviar", 3, 1)
+
+    def test_zero_min_shared_refused(self):
+        with self.assertRaises(ValueError):
+            self.analytics.also_bought_by_lift("bread", 3, 0)
+
+    def test_is_logged(self):
+        with self.assertLogs("src.basket_analytics", level="INFO") as logs:
+            self.analytics.also_bought_by_lift("bread", 2, 1)
+        self.assertIn("Also bought by lift with bread: 2 items", logs.output[0])
+
+
+class TestWeekdayMonthActivity(AnalyticsTestCase):
+    """M43: average baskets per day for each weekday in each month.
+
+    Sample days: Sun 15-03-2015 (1 basket), Fri 20-03-2015 (1), Thu 02-04-2015 (2).
+    """
+
+    def test_grid_has_7_weekdays_and_12_months(self):
+        grid = self.analytics.weekday_month_activity()
+        self.assertEqual(len(grid), 7)
+        self.assertTrue(all(len(row) == 12 for row in grid))
+
+    def test_cells_with_baskets(self):
+        grid = self.analytics.weekday_month_activity()
+        self.assertEqual(grid[6][2], 1.0)  # Sunday, March
+        self.assertEqual(grid[4][2], 1.0)  # Friday, March
+        self.assertEqual(grid[3][3], 2.0)  # Thursday, April
+
+    def test_cells_without_baskets_are_none(self):
+        grid = self.analytics.weekday_month_activity()
+        self.assertIsNone(grid[0][0])
+        filled = 0
+        for row in grid:
+            filled += len([value for value in row if value is not None])
+        self.assertEqual(filled, 3)
+
+    def test_average_over_days_and_years(self):
+        # Two more Sundays in March: 22-03-2015 with 2 baskets, 16-03-2014 with 3.
+        self.repository.add_basket(3000, date(2015, 3, 22), {"soda": 1})
+        self.repository.add_basket(3001, date(2015, 3, 22), {"soda": 1})
+        for member_id in (3000, 3001, 3002):
+            self.repository.add_basket(member_id, date(2014, 3, 16), {"eggs": 1})
+        # (1 + 2 + 3) baskets over 3 Sundays.
+        self.assertEqual(self.analytics.weekday_month_activity()[6][2], 2.0)
+
+
+class TestItemTrends(AnalyticsTestCase):
+    """M43: items whose share of baskets rose or fell between two years.
+
+    Two 2014 baskets are added: soda, and soda with bread. So in 2014 (2 baskets) soda
+    is in 100%, bread 50%; in 2015 (4 baskets) whole milk 75%, bread 50%, butter, eggs
+    and soda 25% each.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.repository.add_basket(1000, date(2014, 6, 1), {"soda": 1})
+        self.repository.add_basket(1808, date(2014, 6, 2), {"soda": 1, "bread": 1})
+
+    def test_rising_largest_first(self):
+        rising = self.analytics.item_trends(2014, 2015, 2)["rising"]
+        self.assertEqual(rising, [("whole milk", 0.0, 75.0, 75.0), ("butter", 0.0, 25.0, 25.0)])
+
+    def test_falling_only_falls(self):
+        falling = self.analytics.item_trends(2014, 2015, 5)["falling"]
+        self.assertEqual(falling, [("soda", 100.0, 25.0, -75.0)])
+
+    def test_unchanged_item_in_neither_list(self):
+        trends = self.analytics.item_trends(2014, 2015, 10)
+        names = [row[0] for row in trends["rising"] + trends["falling"]]
+        self.assertNotIn("bread", names)
+        self.assertEqual(len(names), 4)
+
+    def test_years_the_other_way_round(self):
+        rising = self.analytics.item_trends(2015, 2014, 1)["rising"]
+        self.assertEqual(rising, [("soda", 25.0, 100.0, 75.0)])
+
+    def test_baskets_per_year(self):
+        self.assertEqual(self.analytics.baskets_per_year(), {2014: 2, 2015: 4})
+
+    def test_year_without_baskets_refused(self):
+        with self.assertRaises(ValueError):
+            self.analytics.item_trends(2013, 2015, 5)
+
+    def test_same_year_refused(self):
+        with self.assertRaises(ValueError):
+            self.analytics.item_trends(2015, 2015, 5)
+
+    def test_zero_k_refused(self):
+        with self.assertRaises(ValueError):
+            self.analytics.item_trends(2014, 2015, 0)
 
 
 class TestItemsWithinSteps(AnalyticsTestCase):
@@ -263,6 +393,12 @@ class TestEmptyDatabase(EmptyAnalyticsTestCase):
         self.assertEqual(self.analytics.monthly_activity(), [])
         self.assertEqual(self.analytics.common_combinations(5), [])
         self.assertEqual(self.analytics.most_connected_items(5, True), [])
+        self.assertEqual(self.analytics.strongest_pairs(5, 1), [])
+        self.assertEqual(self.analytics.weekday_month_activity(), [])
+
+    def test_item_trends_refused(self):
+        with self.assertRaises(ValueError):
+            self.analytics.item_trends(2014, 2015, 5)
 
     def test_member_summary_refused(self):
         with self.assertRaises(ValueError):

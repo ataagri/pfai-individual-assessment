@@ -102,11 +102,11 @@ The brief requires M1–M34. M35–M49 are the phase 2 scope the student committ
 - [x] M18 Common item combinations (uses `ItemGraph`)
 - [x] M19 "Customers who bought this also bought..." (uses `ItemGraph`)
 - [x] M20 Filter by at least three criteria: member, item, date range
-- [ ] M41 Support, confidence and lift for item pairs and "also bought", so popular items
+- [x] M41 Support, confidence and lift for item pairs and "also bought", so popular items
       such as whole milk do not top every list (was C6; sausage to whole milk has lift 0.94)
-- [ ] M42 Combined filters: member, item, date range, month, year, basket size and item
+- [x] M42 Combined filters: member, item, date range, month, year, basket size and item
       frequency, any combination at once, in one fixed parameterised query (was S3)
-- [ ] M43 Time patterns: weekday by month basket heatmap; items rising or falling from 2014
+- [x] M43 Time patterns: weekday by month basket heatmap; items rising or falling from 2014
       to 2015
 
 ### Presentation

@@ -13,7 +13,9 @@ from src.item_graph import ItemGraph
 from src.visualisation_service import (
     BASKET_SIZES_FILE,
     MONTHLY_BASKETS_FILE,
+    CELL_TEXT_COLOUR,
     TOP_ITEMS_FILE,
+    WEEKDAY_MONTH_FILE,
     VisualisationService,
 )
 
@@ -123,6 +125,43 @@ class TestBasketSizesChart(ChartTestCase):
         self.assertEqual(axes.get_title(), "Basket sizes (4 baskets)")
 
 
+class TestWeekdayMonthHeatmap(ChartTestCase):
+    """M43: average baskets per day, weekdays down, months across.
+
+    Sample days: Sun 15-03-2015 (1 basket), Fri 20-03-2015 (1), Thu 02-04-2015 (2).
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.axes = self.service.draw_weekday_month_heatmap().axes[0]
+
+    def test_cells_hold_the_averages(self):
+        cells = self.axes.images[0].get_array()
+        self.assertEqual(cells.shape, (7, 12))
+        self.assertEqual(cells[6, 2], 1.0)
+        self.assertEqual(cells[3, 3], 2.0)
+
+    def test_cells_without_baskets_are_blank(self):
+        cells = self.axes.images[0].get_array()
+        self.assertTrue(cells.mask[0, 0])
+
+    def test_one_number_per_filled_cell(self):
+        self.assertEqual(sorted(text.get_text() for text in self.axes.texts),
+                         ["1.0", "1.0", "2.0"])
+
+    def test_axes_are_labelled(self):
+        months = [label.get_text() for label in self.axes.get_xticklabels()]
+        weekdays = [label.get_text() for label in self.axes.get_yticklabels()]
+        self.assertEqual(months[0], "Jan")
+        self.assertEqual(len(months), 12)
+        self.assertEqual(weekdays, ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"])
+
+    def test_text_colour_follows_cell_darkness(self):
+        self.assertEqual(VisualisationService.cell_text_colour(10, 0, 10), "white")
+        self.assertEqual(VisualisationService.cell_text_colour(1, 0, 10), CELL_TEXT_COLOUR)
+        self.assertEqual(VisualisationService.cell_text_colour(5, 5, 5), CELL_TEXT_COLOUR)
+
+
 class TestSaveCharts(ChartTestCase):
     """Saving charts to the folder from config.json."""
 
@@ -132,18 +171,19 @@ class TestSaveCharts(ChartTestCase):
         with open(path, "rb") as chart_file:
             self.assertEqual(chart_file.read(4), PNG_SIGNATURE)
 
-    def test_save_all_charts_writes_three_files(self):
+    def test_save_all_charts_writes_four_files(self):
         paths = self.service.save_all_charts(5)
         self.assertEqual(
             sorted(os.listdir(self.charts_dir)),
-            sorted([TOP_ITEMS_FILE, MONTHLY_BASKETS_FILE, BASKET_SIZES_FILE]),
+            sorted([TOP_ITEMS_FILE, MONTHLY_BASKETS_FILE, BASKET_SIZES_FILE,
+                    WEEKDAY_MONTH_FILE]),
         )
-        self.assertEqual(len(paths), 3)
+        self.assertEqual(len(paths), 4)
 
     def test_saving_again_replaces_the_file(self):
         self.service.save_all_charts(5)
         self.service.save_all_charts(2)
-        self.assertEqual(len(os.listdir(self.charts_dir)), 3)
+        self.assertEqual(len(os.listdir(self.charts_dir)), 4)
 
     def test_saved_chart_is_logged(self):
         with self.assertLogs("src.visualisation_service", level="INFO") as captured:
@@ -167,6 +207,10 @@ class TestEmptyDatabase(ChartTestCase):
     def test_basket_sizes_refused(self):
         with self.assertRaises(ValueError):
             self.service.draw_basket_sizes()
+
+    def test_weekday_month_heatmap_refused(self):
+        with self.assertRaises(ValueError):
+            self.service.draw_weekday_month_heatmap()
 
     def test_save_all_writes_nothing(self):
         with self.assertRaises(ValueError):

@@ -10,7 +10,7 @@ from src.basket_repository import BasketRepository
 from src.data_cleaner import DataCleaner
 from src.data_loader import DataLoader
 from src.item_graph import ItemGraph
-from src.report_exporter import MEMBER_EXPORT_FILE, ReportExporter
+from src.report_exporter import COMBINED_EXPORT_FILE, MEMBER_EXPORT_FILE, ReportExporter
 from src.user_interface import UserInterface
 from src.visualisation_service import VisualisationService
 
@@ -127,6 +127,33 @@ class TestInputChecks(InterfaceTestCase):
         with self.assertLogs("src.user_interface", level="WARNING"):
             self.assertEqual(ui.ask_int("Number: ", 1), 7)
         self.assertEqual(console.lines.count("Please type a whole number, for example 12."), 2)
+
+    def test_optional_int_empty_answer_skips(self):
+        ui, _console = self.make_ui([""])
+        self.assertIsNone(ui.ask_optional_int("Number: ", 1))
+
+    def test_optional_int_still_checks_typed_numbers(self):
+        ui, console = self.make_ui(["abc", "0", "5"])
+        with self.assertLogs("src.user_interface", level="WARNING"):
+            self.assertEqual(ui.ask_optional_int("Number: ", 1, 10), 5)
+        self.assertIn("Please type a whole number, for example 12.", console.lines)
+        self.assertIn("Please type a number from 1 to 10.", console.lines)
+
+    def test_optional_date_empty_answer_skips(self):
+        ui, console = self.make_ui(["31-02-2015", ""])
+        with self.assertLogs("src.user_interface", level="WARNING"):
+            self.assertIsNone(ui.ask_optional_date("Date: "))
+        self.assertIn("Please type a real date as DD-MM-YYYY, for example 21-07-2015.",
+                      console.lines)
+
+    def test_optional_limits_ask_again_when_largest_is_below_smallest(self):
+        ui, console = self.make_ui(["3", "2", "4"])
+        self.assertEqual(ui.ask_optional_limits("basket size", 100), (3, 4))
+        self.assertIn("The largest basket size must not be below the smallest.", console.lines)
+
+    def test_optional_limits_can_skip_both(self):
+        ui, _console = self.make_ui(["", ""])
+        self.assertEqual(ui.ask_optional_limits("basket size", 100), (None, None))
 
     def test_ask_int_refuses_below_minimum(self):
         ui, console = self.make_ui(["0", "-3", "1"])
@@ -261,7 +288,8 @@ class TestLoadData(EmptyInterfaceTestCase):
         self.write_raw_csv()
         ui, _console = self.make_ui([])
         ui.load_data()
-        self.assertEqual(self.analytics.also_bought("eggs", 3), [("whole milk", 1, 100.0)])
+        related = self.analytics.also_bought("eggs", 3)
+        self.assertEqual([row[:3] for row in related], [("whole milk", 1, 100.0)])
 
     def test_missing_csv_is_reported(self):
         ui, console = self.make_ui([])
@@ -356,6 +384,59 @@ class TestViewAndSearch(InterfaceTestCase):
         self.assertIn("... and 5 more.", console.lines[-1])
 
 
+class TestCombinedFilter(InterfaceTestCase):
+    """M42, filter option 5: ten optional filters, Enter skips one.
+
+    Answers in order: member, item, start date, end date, month, year, smallest and
+    largest basket size, smallest and largest number of purchases of the item.
+    Basket sizes: 1 holds 4, 2 and 3 hold 2, 4 holds 1. Whole milk is bought 4 times.
+    """
+
+    def search(self, answers):
+        ui, console = self.make_ui(["5"] + answers)
+        ui.search_records()
+        return console
+
+    def test_skipping_every_filter_finds_everything(self):
+        console = self.search([""] * 10)
+        self.assertIn("Press Enter to skip a filter.", console.lines)
+        self.assertIn("Found 8 records. Baskets: 4,", console.output())
+
+    def test_member_month_and_basket_size(self):
+        console = self.search(["1000", "", "", "", "3", "", "3", "", "", ""])
+        self.assertIn("Found 3 records. Baskets: 1, members: 1,", console.output())
+
+    def test_item_and_item_purchases(self):
+        console = self.search(["", "Whole Milk", "", "", "", "2015", "", "", "4", ""])
+        self.assertIn("Found 3 records. Baskets: 3,", console.output())
+
+    def test_wrong_values_are_asked_again(self):
+        answers = ["", "", "", "", "13", "4", "abc", "", "", "", "", ""]
+        ui, console = self.make_ui(["5"] + answers)
+        with self.assertLogs("src.user_interface", level="WARNING"):
+            ui.search_records()
+        self.assertIn("Please type a number from 1 to 12.", console.lines)
+        self.assertIn("Please type a whole number, for example 12.", console.lines)
+        # April holds baskets 3 and 4.
+        self.assertIn("Found 3 records. Baskets: 2,", console.output())
+
+    def test_end_date_before_start_is_asked_again(self):
+        console = self.search(["", "", "02-04-2015", "01-04-2015", ""] + [""] * 6)
+        self.assertIn("The end date must not be before the start date.", console.lines)
+        self.assertIn("Found 3 records. Baskets: 2,", console.output())
+
+    def test_filters_that_match_nothing(self):
+        console = self.search(["1808", "soda"] + [""] * 8)
+        self.assertIn("No records found.", console.lines)
+
+    def test_export_writes_its_own_file(self):
+        ui, console = self.make_ui(["5", "1000"] + [""] * 9)
+        ui.export_records()
+        export_path = os.path.join(self.exports_dir, COMBINED_EXPORT_FILE)
+        self.assertTrue(os.path.isfile(export_path))
+        self.assertIn(f"Exported 5 records to {export_path}", console.lines)
+
+
 class TestExport(InterfaceTestCase):
     """Menu option 7: export filtered records to CSV."""
 
@@ -429,7 +510,8 @@ class TestBaskets(InterfaceTestCase):
         ui, console = self.make_ui(["4", "bread", "1"])
         ui.add_item_to_basket()
         self.assertIn("Added 1 x bread to basket 4.", console.lines)
-        self.assertEqual(self.analytics.also_bought("soda", 3), [("bread", 1, 100.0)])
+        related = self.analytics.also_bought("soda", 3)
+        self.assertEqual([row[:3] for row in related], [("bread", 1, 100.0)])
 
     def test_unknown_item_returns_to_the_menu(self):
         # Basket menu 3 (add an item), basket 4, unknown item, quantity, then exit.
@@ -531,12 +613,15 @@ class TestStatisticsAndGraph(InterfaceTestCase):
     def test_common_combinations(self):
         ui, console = self.make_ui([])
         ui.show_common_combinations()
-        self.assertIn("  bread + whole milk: 2 baskets (50.00% of all)", console.lines)
+        self.assertIn("  bread + whole milk: 2 baskets (50.00% of all), lift 1.33", console.lines)
+        self.assertIn("Lift: 1 = no link", console.lines[-1])
 
     def test_also_bought(self):
         ui, console = self.make_ui(["Bread"])
         ui.show_also_bought()
-        self.assertIn("  whole milk: 2 baskets (100.0% of baskets with it)", console.lines)
+        self.assertIn(
+            "  whole milk: 2 baskets (100.0% of baskets with it), lift 1.33", console.lines
+        )
 
     def test_item_bought_alone(self):
         ui, console = self.make_ui(["soda"])
@@ -575,12 +660,95 @@ class TestStatisticsAndGraph(InterfaceTestCase):
         self.assertEqual(len(console.lines), 10)
 
 
+class TestTimePatterns(InterfaceTestCase):
+    """M43, statistics options 6 and 7."""
+
+    def test_weekday_month_table(self):
+        ui, console = self.make_ui([])
+        ui.show_weekday_month_activity()
+        self.assertIn("Jan   Feb   Mar", console.lines[1])
+        # Sunday 15-03-2015 is the only Sunday with a basket.
+        self.assertIn(
+            "  Sun     -     -   1.0     -     -     -     -     -     -     -     -     -",
+            console.lines,
+        )
+
+    def test_item_trends(self):
+        # 2014 gets one basket, soda only; 2015 has the 4 sample baskets.
+        self.repository.add_basket(1000, date(2014, 6, 1), {"soda": 1})
+        ui, console = self.make_ui(["2014", "2015"])
+        ui.show_item_trends()
+        self.assertIn("  item                          2014     2015    change", console.lines)
+        self.assertIn("  whole milk                   0.00%   75.00%  +75.00 pt", console.lines)
+        self.assertIn("  soda                       100.00%   25.00%  -75.00 pt", console.lines)
+
+    def test_item_trends_nothing_changed(self):
+        self.repository.add_basket(1000, date(2014, 6, 1), {"soda": 1})
+        for basket_id in (1, 2, 3):
+            self.repository.delete_basket(basket_id)
+        ui, console = self.make_ui(["2014", "2015"])
+        ui.show_item_trends()
+        self.assertEqual(console.lines.count("  (none)"), 2)
+
+    def test_year_without_baskets_reported_through_the_menu(self):
+        ui, console = self.make_ui(["5", "7", "2013", "2015", "0"])
+        with self.assertLogs("src.user_interface", level="WARNING"):
+            ui.run()
+        self.assertIn("Not done: There are no baskets in 2013.", console.lines)
+
+
+class TestLift(InterfaceTestCase):
+    """M41, item graph options 5 and 6."""
+
+    def test_strongest_pairs(self):
+        ui, console = self.make_ui(["1"])
+        ui.show_strongest_pairs()
+        self.assertEqual(console.lines[1], "  bread + butter: lift 2.00 (1 baskets)")
+        self.assertIn("Lift: 1 = no link", console.lines[-1])
+
+    def test_strongest_pairs_none_shared_enough(self):
+        ui, console = self.make_ui(["3"])
+        ui.show_strongest_pairs()
+        self.assertEqual(console.lines, ["No pair of items is shared by 3 or more baskets."])
+
+    def test_min_shared_asked_again(self):
+        ui, console = self.make_ui(["0", "2"])
+        with self.assertLogs("src.user_interface", level="WARNING"):
+            ui.show_strongest_pairs()
+        self.assertIn("Please type a number of at least 1.", console.lines)
+        self.assertIn("  bread + whole milk: lift 1.33 (2 baskets)", console.lines)
+
+    def test_also_bought_by_lift(self):
+        ui, console = self.make_ui(["Bread", "1"])
+        ui.show_also_bought_by_lift()
+        self.assertEqual(console.lines[0], "Bought with Bread, highest lift first:")
+        self.assertEqual(
+            console.lines[1], "  butter: 1 baskets (50.0% of baskets with it), lift 2.00"
+        )
+
+    def test_also_bought_by_lift_none_found(self):
+        ui, console = self.make_ui(["soda", "1"])
+        ui.show_also_bought_by_lift()
+        self.assertEqual(console.lines, ["No item shares 1 or more baskets with soda."])
+
+    def test_unknown_item_reported_through_the_menu(self):
+        ui, console = self.make_ui(["6", "6", "caviar", "1", "0"])
+        with self.assertLogs("src.user_interface", level="WARNING"):
+            ui.run()
+        self.assertIn("Not done: Unknown item: caviar", console.lines)
+
+
 class TestEmptyDatabaseStatistics(EmptyInterfaceTestCase):
     """Statistics on an empty database are reported, not crashed on."""
 
     def test_monthly_activity_says_no_baskets(self):
         ui, console = self.make_ui([])
         ui.show_monthly_activity()
+        self.assertEqual(console.lines, ["There are no baskets yet."])
+
+    def test_weekday_month_says_no_baskets(self):
+        ui, console = self.make_ui([])
+        ui.show_weekday_month_activity()
         self.assertEqual(console.lines, ["There are no baskets yet."])
 
     def test_basket_sizes_refused_through_the_menu(self):
@@ -594,10 +762,10 @@ class TestEmptyDatabaseStatistics(EmptyInterfaceTestCase):
 class TestCharts(InterfaceTestCase):
     """Menu option 8: save the charts."""
 
-    def test_save_charts_lists_three_files(self):
+    def test_save_charts_lists_four_files(self):
         ui, console = self.make_ui([])
         ui.save_charts()
-        self.assertEqual(len(os.listdir(self.charts_dir)), 3)
+        self.assertEqual(len(os.listdir(self.charts_dir)), 4)
         self.assertIn(f"  {os.path.join(self.charts_dir, 'top_items.png')}", console.lines)
 
 

@@ -215,8 +215,11 @@ insights, "common item combinations" and "customers who bought this also bought"
   follows only edges shared by at least `min_shared` baskets, because without it every
   item reaches all others within 3 steps; `most_connected(k, weighted=False)` ranks items
   by degree or weighted degree with `heapq.nlargest` (M40).
-- Support, confidence and lift (M41) are computed from edge weights and item basket counts,
-  so "also bought" can rank by lift instead of raw count.
+- Support, confidence and lift (M41, done): the graph also keeps `basket_count` and
+  `item_baskets` (baskets containing each item), so each measure is O(1).
+  `top_related_by_lift(item, k, min_shared)` and `top_pairs_by_lift(k, min_shared)` rank
+  with `heapq.nlargest`; `min_shared` is needed because one shared basket between two rare
+  items gives a lift of 100+.
 - Every algorithm method states its Big-O in the docstring, for example
   `O(d log k)` where d is the item's number of neighbours.
 

@@ -5,8 +5,10 @@ from datetime import datetime
 
 import psycopg
 
+from src.basket_analytics import MONTH_NAMES, WEEKDAY_NAMES
 from src.basket_repository import RECORD_COLUMNS
 from src.report_exporter import (
+    COMBINED_EXPORT_FILE,
     DATE_RANGE_EXPORT_FILE,
     ITEM_EXPORT_FILE,
     MEMBER_EXPORT_FILE,
@@ -33,6 +35,9 @@ LARGEST_ID = 2_147_483_647
 
 # Keeps any sum of quantities far below the INTEGER limit too.
 LARGEST_QUANTITY = 1_000
+
+# The largest year a datetime.date can hold.
+LARGEST_YEAR = 9999
 
 
 class UserInterface:
@@ -188,18 +193,37 @@ class UserInterface:
             int: the number typed.
         """
         while True:
+            number = self.parse_int(self.ask(prompt), minimum, maximum)
+            if number is not None:
+                return number
+
+    def ask_optional_int(self, prompt, minimum, maximum=None):
+        """Like ask_int, but an empty answer skips the question and returns None."""
+        while True:
             answer = self.ask(prompt)
-            try:
-                number = int(answer)
-            except ValueError:
-                logger.warning("Not a whole number: %r", answer)
-                self.show("Please type a whole number, for example 12.")
-                continue
-            if number < minimum or (maximum is not None and number > maximum):
-                logger.warning("Number out of range: %d", number)
-                self.show(self.range_message(minimum, maximum))
-                continue
-            return number
+            if answer == "":
+                return None
+            number = self.parse_int(answer, minimum, maximum)
+            if number is not None:
+                return number
+
+    def parse_int(self, answer, minimum, maximum):
+        """Return the answer as a whole number in range, or say what is wrong.
+
+        Returns:
+            int, or None after showing why the answer was refused.
+        """
+        try:
+            number = int(answer)
+        except ValueError:
+            logger.warning("Not a whole number: %r", answer)
+            self.show("Please type a whole number, for example 12.")
+            return None
+        if number < minimum or (maximum is not None and number > maximum):
+            logger.warning("Number out of range: %d", number)
+            self.show(self.range_message(minimum, maximum))
+            return None
+        return number
 
     @staticmethod
     def range_message(minimum, maximum):
@@ -217,12 +241,49 @@ class UserInterface:
             datetime.date: the date typed.
         """
         while True:
+            day = self.parse_date(self.ask(prompt))
+            if day is not None:
+                return day
+
+    def ask_optional_date(self, prompt):
+        """Like ask_date, but an empty answer skips the question and returns None."""
+        while True:
             answer = self.ask(prompt)
-            try:
-                return datetime.strptime(answer, DATE_FORMAT).date()
-            except ValueError:
-                logger.warning("Not a valid date: %r", answer)
-                self.show("Please type a real date as DD-MM-YYYY, for example 21-07-2015.")
+            if answer == "":
+                return None
+            day = self.parse_date(answer)
+            if day is not None:
+                return day
+
+    def parse_date(self, answer):
+        """Return the answer as a date, or say what is wrong.
+
+        Returns:
+            datetime.date, or None after showing why the answer was refused.
+        """
+        try:
+            return datetime.strptime(answer, DATE_FORMAT).date()
+        except ValueError:
+            logger.warning("Not a valid date: %r", answer)
+            self.show("Please type a real date as DD-MM-YYYY, for example 21-07-2015.")
+            return None
+
+    def ask_optional_limits(self, name, maximum):
+        """Ask for an optional smallest and largest value, the largest not below the smallest.
+
+        Args:
+            name: what is limited, for example "basket size".
+            maximum: the largest number allowed.
+
+        Returns:
+            (smallest, largest) tuple; either is None if skipped.
+        """
+        smallest = self.ask_optional_int(f"Smallest {name}: ", 1, maximum)
+        largest = self.ask_optional_int(f"Largest {name}: ", 1, maximum)
+        while smallest is not None and largest is not None and largest < smallest:
+            self.show(f"The largest {name} must not be below the smallest.")
+            largest = self.ask_optional_int(f"Largest {name}: ", 1, maximum)
+        return smallest, largest
 
     def ask_text(self, prompt):
         """Ask until the user types something other than an empty line.
@@ -349,6 +410,8 @@ class UserInterface:
             "2": ("By item", self.filter_by_item),
             "3": ("By date", self.filter_by_date),
             "4": ("By date range", self.filter_by_date_range),
+            "5": ("Combined filters: any mix of member, item, dates, month, year, "
+                  "basket size, item purchases", self.filter_combined),
             "0": ("Back", None),
         }
 
@@ -392,6 +455,37 @@ class UserInterface:
             self.show("The end date must not be before the start date.")
             end_date = self.ask_date("End date (DD-MM-YYYY): ")
         return self.repository.find_by_date_range(start_date, end_date), DATE_RANGE_EXPORT_FILE
+
+    def filter_combined(self):
+        """Ask for every filter, each one optional, and return the records matching all."""
+        self.show("Press Enter to skip a filter.")
+        member_id = self.ask_optional_int("Member number: ", 1, LARGEST_ID)
+        item_name = self.ask("Item name: ")
+        start_date = self.ask_optional_date("Start date (DD-MM-YYYY): ")
+        end_date = self.ask_optional_date("End date (DD-MM-YYYY): ")
+        while start_date is not None and end_date is not None and end_date < start_date:
+            self.show("The end date must not be before the start date.")
+            end_date = self.ask_optional_date("End date (DD-MM-YYYY): ")
+        month = self.ask_optional_int("Month (1 to 12): ", 1, 12)
+        year = self.ask_optional_int("Year: ", 1, LARGEST_YEAR)
+        min_size, max_size = self.ask_optional_limits("basket size", LARGEST_ID)
+        min_purchases, max_purchases = self.ask_optional_limits(
+            "number of purchases of the item", LARGEST_ID
+        )
+        records = self.repository.find_records(
+            member_id=member_id,
+            # An empty answer means "any item", not an item with an empty name.
+            item_name=item_name if item_name != "" else None,
+            start_date=start_date,
+            end_date=end_date,
+            month=month,
+            year=year,
+            min_basket_size=min_size,
+            max_basket_size=max_size,
+            min_item_purchases=min_purchases,
+            max_item_purchases=max_purchases,
+        )
+        return records, COMBINED_EXPORT_FILE
 
     def search_records(self):
         """Run a filter, then show its records and a summary."""
@@ -559,6 +653,8 @@ class UserInterface:
                 "3": ("Most active members", self.show_members),
                 "4": ("Baskets per month", self.show_monthly_activity),
                 "5": ("Basket sizes", self.show_basket_sizes),
+                "6": ("Baskets by weekday and month", self.show_weekday_month_activity),
+                "7": ("Items rising or falling between two years", self.show_item_trends),
                 "0": ("Back", None),
             },
         )
@@ -618,6 +714,37 @@ class UserInterface:
         for size, baskets in summary["distribution"].items():
             self.show(f"  {size:>2} items: {baskets:>6,} baskets")
 
+    def show_weekday_month_activity(self):
+        """Show the average baskets per day as a weekday by month table."""
+        grid = self.analytics.weekday_month_activity()
+        if not grid:
+            self.show("There are no baskets yet.")
+            return
+        self.show("Average baskets per day (both years combined; - means no baskets):")
+        header = "".join(f"{month:>6}" for month in MONTH_NAMES)
+        self.show(f"     {header}")
+        for weekday, row in zip(WEEKDAY_NAMES, grid):
+            cells = "".join("     -" if value is None else f"{value:>6.1f}" for value in row)
+            self.show(f"  {weekday}{cells}")
+
+    def show_item_trends(self):
+        """Ask for two years and show the items whose share of baskets rose or fell most."""
+        first_year = self.ask_int("First year: ", 1, LARGEST_YEAR)
+        second_year = self.ask_int("Second year: ", 1, LARGEST_YEAR)
+        trends = self.analytics.item_trends(first_year, second_year, self.top_n)
+        self.show(f"Share of baskets containing each item, {first_year} against {second_year}:")
+        for title, key in (("Rising most", "rising"), ("Falling most", "falling")):
+            self.show(f"{title}:")
+            if not trends[key]:
+                self.show("  (none)")
+                continue
+            self.show(f"  {'item':<25}  {first_year:>7}  {second_year:>7}  {'change':>8}")
+            for item_name, first_share, second_share, change in trends[key]:
+                self.show(
+                    f"  {item_name:<25}  {first_share:>6.2f}%  {second_share:>6.2f}%  "
+                    f"{change:>+6.2f} pt"
+                )
+
     # ----- 6. Item graph -----
 
     def relations_menu(self):
@@ -629,6 +756,9 @@ class UserInterface:
                 "2": ("Customers who bought this also bought...", self.show_also_bought),
                 "3": ("Items linked to an item within N steps", self.show_items_within_steps),
                 "4": ("Most connected items", self.show_most_connected),
+                "5": ("Strongest pairs: most above chance (lift)", self.show_strongest_pairs),
+                "6": ("Bought with an item more than chance (lift)",
+                      self.show_also_bought_by_lift),
                 "0": ("Back", None),
             },
         )
@@ -636,8 +766,18 @@ class UserInterface:
     def show_common_combinations(self):
         """Show the item pairs bought together in the most baskets."""
         self.show(f"Top {self.top_n} item pairs bought in the same basket:")
-        for first, second, shared, percent in self.analytics.common_combinations(self.top_n):
-            self.show(f"  {first} + {second}: {shared:,} baskets ({percent:.2f}% of all)")
+        pairs = self.analytics.common_combinations(self.top_n)
+        for first, second, shared, percent, lift in pairs:
+            self.show(
+                f"  {first} + {second}: {shared:,} baskets ({percent:.2f}% of all), "
+                f"lift {lift:.2f}"
+            )
+        self.show(self.lift_note())
+
+    @staticmethod
+    def lift_note():
+        """Return the one-line explanation of lift shown under every list that has it."""
+        return "Lift: 1 = no link, above 1 = bought together more than chance, below 1 = less."
 
     def show_also_bought(self):
         """Ask for an item and show what was most often bought with it."""
@@ -647,8 +787,46 @@ class UserInterface:
             self.show(f"{item_name} was never bought with another item.")
             return
         self.show(f"Customers who bought {item_name} also bought:")
-        for other, shared, percent in related:
-            self.show(f"  {other}: {shared:,} baskets ({percent:.1f}% of baskets with it)")
+        self.show_related_rows(related)
+
+    def show_related_rows(self, rows):
+        """Show (item_name, shared_baskets, percent, lift) rows and what lift means."""
+        for other, shared, percent, lift in rows:
+            self.show(
+                f"  {other}: {shared:,} baskets ({percent:.1f}% of baskets with it), "
+                f"lift {lift:.2f}"
+            )
+        self.show(self.lift_note())
+
+    def ask_min_shared(self):
+        """Ask how many shared baskets a pair needs before its lift is trusted."""
+        return self.ask_int(
+            "Only pairs shared by at least how many baskets (e.g. 30; rare pairs give "
+            "a high lift by chance)? ", 1
+        )
+
+    def show_strongest_pairs(self):
+        """Show the item pairs with the highest lift."""
+        min_shared = self.ask_min_shared()
+        pairs = self.analytics.strongest_pairs(self.top_n, min_shared)
+        if not pairs:
+            self.show(f"No pair of items is shared by {min_shared} or more baskets.")
+            return
+        self.show(f"Top {self.top_n} pairs by lift (shared by {min_shared}+ baskets):")
+        for first, second, shared, lift in pairs:
+            self.show(f"  {first} + {second}: lift {lift:.2f} ({shared:,} baskets)")
+        self.show(self.lift_note())
+
+    def show_also_bought_by_lift(self):
+        """Ask for an item and show the items bought with it most above chance."""
+        item_name = self.ask_text("Item name: ")
+        min_shared = self.ask_min_shared()
+        related = self.analytics.also_bought_by_lift(item_name, self.top_n, min_shared)
+        if not related:
+            self.show(f"No item shares {min_shared} or more baskets with {item_name}.")
+            return
+        self.show(f"Bought with {item_name}, highest lift first:")
+        self.show_related_rows(related)
 
     def show_items_within_steps(self):
         """Ask for an item, a number of steps and a link strength; show what is linked."""
@@ -680,7 +858,7 @@ class UserInterface:
     # ----- 8. Charts -----
 
     def save_charts(self):
-        """Draw the three charts and save them as PNG files."""
+        """Draw the four charts and save them as PNG files."""
         try:
             chart_paths = self.visualiser.save_all_charts(self.top_n)
         except OSError as error:
