@@ -77,6 +77,15 @@ class TestRetrieve(RepositoryTestCase):
             [(1, "sausage"), (1, "whole milk"), (2, "whole milk"), (3, "tropical fruit")],
         )
 
+    def test_get_item_names_a_to_z(self):
+        self.assertEqual(
+            self.repository.get_item_names(), ["sausage", "tropical fruit", "whole milk"]
+        )
+
+    def test_get_item_names_keeps_item_in_no_basket(self):
+        self.repository.delete_basket(3)
+        self.assertIn("tropical fruit", self.repository.get_item_names())
+
     def test_get_basket_item_names_follows_changes(self):
         # The graph is rebuilt from this, so a deleted basket must disappear from it.
         self.repository.delete_basket(1)
@@ -543,6 +552,10 @@ class TestDatasetIsolation(RepositoryTestCase):
     def test_get_basket_item_names(self):
         basket_ids = {row[0] for row in self.repository.get_basket_item_names()}
         self.assertEqual(basket_ids, {1, 2, 3})
+
+    def test_get_item_names(self):
+        self.assertNotIn("flour", self.repository.get_item_names())
+        self.assertNotIn("sausage", self.other.get_item_names())
 
     def test_find_by_member_in_both_datasets(self):
         self.assertEqual([record[0] for record in self.repository.find_by_member(1000)], [1, 1, 2])

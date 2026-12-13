@@ -1,5 +1,6 @@
 """Draw the analytics as charts and save them as PNG files."""
 
+import io
 import logging
 import os
 
@@ -245,6 +246,22 @@ class VisualisationService:
         figure.savefig(chart_path, dpi=DPI)
         logger.info("Saved chart %s", chart_path)
         return chart_path
+
+    @staticmethod
+    def png_bytes(figure):
+        """Return a figure as PNG file contents, for the web app's download buttons.
+
+        Nothing is written to disk, so web users never fill the server's charts folder.
+
+        Args:
+            figure: a matplotlib Figure from one of the draw methods.
+
+        Returns:
+            bytes: the PNG image.
+        """
+        buffer = io.BytesIO()
+        figure.savefig(buffer, format="png", dpi=DPI)
+        return buffer.getvalue()
 
     def save_all_charts(self, limit):
         """Draw and save the four charts.

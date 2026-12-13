@@ -100,6 +100,18 @@ class BasketRepository:
             raise ValueError(f"Unknown item: {item_name}")
         return item_id
 
+    def get_item_names(self):
+        """Return this dataset's item names, A to Z, for the web app's item drop-downs.
+
+        Returns:
+            list of str, every item in the items table, including items in no basket.
+        """
+        rows = self.connection.execute(
+            "SELECT item_name FROM items WHERE dataset_id = %s ORDER BY item_name",
+            (self.dataset_id,),
+        ).fetchall()
+        return [row[0] for row in rows]
+
     # ----- Retrieve and search (M9) -----
 
     def get_records(self, limit):

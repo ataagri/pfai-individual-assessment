@@ -185,6 +185,11 @@ class TestSaveCharts(ChartTestCase):
         self.service.save_all_charts(2)
         self.assertEqual(len(os.listdir(self.charts_dir)), 4)
 
+    def test_png_bytes_is_a_png_and_writes_no_file(self):
+        image = VisualisationService.png_bytes(self.service.draw_basket_sizes())
+        self.assertEqual(image[:4], PNG_SIGNATURE)
+        self.assertFalse(os.path.exists(self.charts_dir))
+
     def test_saved_chart_is_logged(self):
         with self.assertLogs("src.visualisation_service", level="INFO") as captured:
             self.service.save_chart(self.service.draw_basket_sizes(), BASKET_SIZES_FILE)
