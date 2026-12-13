@@ -13,7 +13,7 @@ notes are written.
 ### Phase 1: command-line application (done)
 
 | Session | Items | Class or output |
-|---|---|---|
+|--|---|----------|
 | 0 | M32, M33 | `config.json`, `ActivityLogger` |
 | 1 | M1 | `DataLoader` |
 | 2 | M2–M6 | `DataCleaner` |
@@ -29,7 +29,7 @@ notes are written.
 ### Phase 2: PostgreSQL, Docker, Streamlit, users, AWS (agreed 2026-12-13)
 
 | Session | Items | Class or output |
-|---|---|---|
+|--|---|----------|
 | 11 | M35–M38 | Docker, PostgreSQL schema with users and datasets, `DatabaseManager`, `BasketRepository`, tests ported |
 | 12 | M39, M40 | `ItemGraph`: breadth-first search, highly connected items |
 | 13 | M41–M43 | `BasketRepository` combined filter, `BasketAnalytics`: lift, time patterns |
