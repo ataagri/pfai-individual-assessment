@@ -1,13 +1,16 @@
 # Requirements (MoSCoW)
 
-Taken from the coursework brief. Finish and test every **Must** before any **Should**, every
-**Should** before any **Could**. Within the Musts, follow the work order below, not the item
-numbers. Tick items as they are done. New ideas are added here with a priority before anyone
-codes them.
+Taken from the coursework brief, plus the phase 2 scope agreed on 2026-12-13. Finish and test
+every **Must** before any **Should**, every **Should** before any **Could**. Within the Musts,
+follow the work order below, not the item numbers. Tick items as they are done. New ideas are
+added here with a priority before anyone codes them.
 
 ## Work order
 
-One session per class. A session is done when its tests pass and its report notes are written.
+One session per class or feature group. A session is done when its tests pass and its report
+notes are written.
+
+### Phase 1: command-line application (done)
 
 | Session | Items | Class or output |
 |---|---|---|
@@ -21,24 +24,37 @@ One session per class. A session is done when its tests pass and its report note
 | 7 | M24 | `VisualisationService` |
 | 8 | M26 | `ReportExporter` |
 | 9 | M23, M25 | `UserInterface`, `main.py` |
-| 10 | M28, M29, M31 | README, screenshots, report |
+| 10 | M28, M30 | README, example SQL |
 
-Why this order differs from the numbers:
+### Phase 2: PostgreSQL, Docker, Streamlit, users, AWS (agreed 2026-12-13)
 
-- **Session 0 comes first** because CLAUDE.md requires paths from `config.json` and logged
-  errors in every class. Without them, early classes would hard-code paths and be rewritten.
-- **`ItemGraph` (M21, M22) comes before analytics** because the graph is what answers common
-  item combinations (M18) and "also bought" (M19).
-- **M34 indexes go with the schema** because CLAUDE.md defines them as part of it.
-- **The menu (M23) is last** because it calls every other class. Unit tests cover each class
-  before then.
+| Session | Items | Class or output |
+|---|---|---|
+| 11 | M35–M38 | Docker, PostgreSQL schema with users and datasets, `DatabaseManager`, `BasketRepository`, tests ported |
+| 12 | M39, M40 | `ItemGraph`: breadth-first search, highly connected items |
+| 13 | M41–M43 | `BasketRepository` combined filter, `BasketAnalytics`: lift, time patterns |
+| 14 | M44 | Streamlit app, `WebInterface` |
+| 15 | M45–M48 | Cognito login, onboarding, uploads, isolation tests |
+| 16 | M49 | Lightsail deployment |
+| 17 | M29, M31 | Screenshots of the final system, report |
 
-Not sessions of their own: **M12** (`?` placeholders), **M25** (invalid input) and **M27**
-(unit tests) apply in every session. M27 is done when every class has its test file.
+Why this order:
+
+- **PostgreSQL and the `datasets` table come first** because every query must filter by
+  dataset. Writing queries for SQLite first, or without the dataset filter, would mean
+  writing every query twice.
+- **Graph and analytics come before Streamlit** so the UI is built once, on finished methods.
+- **Login comes after the UI works** with a single local user, so UI bugs and login bugs are
+  not mixed up.
+- **Screenshots and the report come last** because they must show the final system.
+
+Not sessions of their own: **M12** (parameterised queries), **M25** (invalid input) and
+**M27** (unit tests) apply in every session.
 
 ## Must have
 
-The brief requires these. Without them the submission does not meet the learning outcomes.
+The brief requires M1–M34. M35–M49 are the phase 2 scope the student committed to on
+2026-12-13.
 
 ### Foundations
 - [x] M32 Configuration file `config.json` for paths and settings (was S3)
@@ -52,18 +68,30 @@ The brief requires these. Without them the submission does not meet the learning
 - [x] M5 Handle duplicate member-date-item rows as `quantity` (decision recorded in CLAUDE.md)
 - [x] M6 Save the cleaned dataset to `data/processed/`
 
-### Database (SQLite)
+### Database
 - [x] M7 Create tables `members`, `items`, `baskets`, `basket_items` with primary and foreign keys
 - [x] M34 Indexes on member, date and item columns, and a note on why (was S1)
 - [x] M8 Insert the cleaned records
 - [x] M9 Retrieve and search by member, item, date and date range
 - [x] M10 Add, update and delete a basket record
 - [x] M11 Summary queries (counts, top items, top members)
-- [x] M12 All queries use `?` placeholders (no string-built SQL)
+- [x] M12 All queries use placeholders (no string-built SQL)
+- [ ] M35 Docker: `Dockerfile` and `docker-compose.yml` (services `app` and `db`); the
+      Streamlit app, the CLI and the tests all run from the same image
+- [ ] M36 Move from SQLite to PostgreSQL (psycopg 3): identity keys, real `DATE` column,
+      indexes re-checked with `EXPLAIN`
+- [ ] M37 Tables `users` and `datasets`; every data table belongs to a dataset and every
+      query filters by `dataset_id`, CRUD included. The CLI uses one local user.
+- [ ] M38 Port all database tests to a test PostgreSQL database; each test runs in a
+      transaction that is rolled back
 
 ### Data structure and algorithm
 - [x] M21 `ItemGraph` co-occurrence graph (adjacency list)
 - [x] M22 At least one algorithm on it (top-k related items with `heapq`), with Big-O
+- [ ] M39 Breadth-first search: items within N steps of an item, with `collections.deque`,
+      with Big-O (was S2)
+- [ ] M40 Highly connected items: rank items by degree and by weighted degree with `heapq`,
+      with Big-O
 
 ### Analytics
 - [x] M13 Totals: records, unique members, unique items, baskets
@@ -74,21 +102,46 @@ The brief requires these. Without them the submission does not meet the learning
 - [x] M18 Common item combinations (uses `ItemGraph`)
 - [x] M19 "Customers who bought this also bought..." (uses `ItemGraph`)
 - [x] M20 Filter by at least three criteria: member, item, date range
+- [ ] M41 Support, confidence and lift for item pairs and "also bought", so popular items
+      such as whole milk do not top every list (was C6; sausage to whole milk has lift 0.94)
+- [ ] M42 Combined filters: member, item, date range, month, year, basket size and item
+      frequency, any combination at once, in one fixed parameterised query (was S3)
+- [ ] M43 Time patterns: weekday by month basket heatmap; items rising or falling from 2014
+      to 2015
 
 ### Presentation
 - [x] M24 Three charts: top items bar chart, monthly baskets line chart, basket size histogram
 - [x] M23 Command-line menu: load/refresh, view records, run queries, filter, CRUD,
-      statistics, run algorithm, export, charts
+      statistics, run algorithm, export, charts (kept alongside Streamlit)
+- [ ] M44 Streamlit app: every CLI feature, plus tables with no row cap, paging and sorting
+      by any column (text A to Z, numbers and dates up or down), combined filters (M42),
+      CSV download of any result, charts, CRUD forms, graph explorer (M39, M40, M41)
+
+### Users and datasets
+- [ ] M45 Sign up and log in with Amazon Cognito through Streamlit `st.login()` (OIDC);
+      only `@warwick.ac.uk` and `@live.warwick.ac.uk` addresses can sign up (pre sign-up
+      Lambda; Cognito verifies the address)
+- [ ] M46 One-time choice straight after sign-up, never shown at later logins:
+      "Start with the sample dataset" (the user gets their own copy) or "Start with your
+      own dataset" (upload a CSV)
+- [ ] M47 Upload a CSV as a new dataset, checked by `DataLoader` and cleaned by
+      `DataCleaner`; clear message when it is rejected
+- [ ] M48 Isolation: a user only ever sees their own datasets; a test for every query
+      proves user A cannot read or change user B's data
+
+### Deployment
+- [ ] M49 Deploy to Amazon Lightsail: container service (Micro, one node) and managed
+      PostgreSQL, HTTPS, secrets kept outside the repository, in the student's own AWS account
 
 ### Extension features (brief asks for at least three)
 - [x] M25 Handle invalid inputs without crashing
 - [x] M26 Export filtered data to CSV
 - [x] M27 Unit tests (`unittest`)
-- [x] M28 README with installation and run instructions
+- [x] M28 README with installation and run instructions (update for Docker and Streamlit)
 
 ### Deliverables
-- [ ] M29 Screenshots of the system running
-- [x] M30 Example SQL queries with their output
+- [ ] M29 Screenshots of the system running (Streamlit app and CLI)
+- [x] M30 Example SQL queries with their output (redo on PostgreSQL in session 11)
 - [ ] M31 Reflective report, 10 sections, max 2,800 words
 
 ## Should have
@@ -96,9 +149,10 @@ The brief requires these. Without them the submission does not meet the learning
 Clear value and easy to add once the Musts work.
 
 - [ ] S1 Export analytics reports (top items, top members) to CSV
-- [ ] S2 Breadth-first search on `ItemGraph` to find items within N steps
-- [ ] S3 Extra filters: month, year, basket size
 - [ ] S4 Class or architecture diagram for the report (`docs/`)
+- [ ] S5 PostgreSQL row-level security as a second isolation layer behind M48
+
+S2 became M39 and S3 became M42.
 
 ## Could have
 
@@ -109,18 +163,26 @@ Only if all Musts and Shoulds are finished and tested.
 - [ ] C3 Export reports to Excel (needs `openpyxl`)
 - [ ] C4 Code coverage report with the `coverage` module
 - [ ] C5 Timing comparison: graph lookup vs SQL query for related items
-- [ ] C6 Lift for "also bought" and pairs, so popular items such as whole milk do not
-      top every list (found in session 6: sausage to whole milk has lift 0.94)
 - [ ] C7 List item names, or suggest close matches for an unknown item, so users need
       not know exact names (found in session 9: "bread" is not an item, "brown bread" is)
+- [ ] C8 Rule-based member segments: recency, frequency, average basket size (no ML).
+      Priority to be decided after session 13.
+- [ ] C9 Repeat purchase: items members buy again and the days between purchases.
+      Priority to be decided after session 13.
+
+C6 became M41.
 
 ## Won't have (this time)
 
 Out of scope. Mention in the report's future improvements where relevant.
 
 - W1 Financial analysis (no price or revenue data exists)
-- W2 GUI, Streamlit or web dashboard (command line is enough)
 - W3 Machine learning models (association rule mining is future work)
-- W4 ORM (SQLAlchemy), cloud databases, Dask or Spark
-- W5 Second advanced data structure (heap-only or tree option)
-- W6 User accounts or authentication
+- W4 ORM (SQLAlchemy), Dask or Spark
+- W5 Second advanced data structure (heap-only or tree option); the date index in
+  PostgreSQL already answers date-range queries
+- W7 Warwick's own single sign-on: it needs Warwick IT to register the app. Cognito with a
+  Warwick email restriction is used instead.
+- W8 More than one app node: Streamlit keeps each session in one process
+
+W2 (web UI) became M44 and W6 (user accounts) became M45–M48 on 2026-12-13.

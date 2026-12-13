@@ -17,3 +17,7 @@ report/
 
 # University brief, rubric and lecture slides: not ours to publish
 course_materials/
+
+# Secrets: Cognito settings and local environment files (phase 2)
+.streamlit/secrets.toml
+.env
