@@ -33,6 +33,7 @@ notes are written.
 | 11 | M35–M38 | Docker, PostgreSQL schema with users and datasets, `DatabaseManager`, `BasketRepository`, tests ported |
 | 12 | M39, M40 | `ItemGraph`: breadth-first search, highly connected items |
 | 13 | M41–M43 | `BasketRepository` combined filter, `BasketAnalytics`: lift, time patterns |
+| 13b | M50, M51 | `BasketAnalytics`: member segments, repeat purchases (added after session 13) |
 | 14 | M44 | Streamlit app, `WebInterface` |
 | 15 | M45–M48 | Cognito login, onboarding, uploads, isolation tests |
 | 16 | M49 | Lightsail deployment |
@@ -54,7 +55,7 @@ Not sessions of their own: **M12** (parameterised queries), **M25** (invalid inp
 ## Must have
 
 The brief requires M1–M34. M35–M49 are the phase 2 scope the student committed to on
-2026-12-13.
+2026-12-13. M50 and M51 were promoted from C8 and C9 after session 13.
 
 ### Foundations
 - [x] M32 Configuration file `config.json` for paths and settings (was S3)
@@ -108,6 +109,14 @@ The brief requires M1–M34. M35–M49 are the phase 2 scope the student committ
       frequency, any combination at once, in one fixed parameterised query (was S3)
 - [x] M43 Time patterns: weekday by month basket heatmap; items rising or falling from 2014
       to 2015
+- [ ] M50 Rule-based member segments from recency (days since the member's last basket,
+      counted back from the last date in the dataset), frequency (number of baskets) and
+      average basket size. Fixed thresholds, chosen from the real distributions and stated
+      in the report; no machine learning, no monetary part (no prices). Segment sizes and
+      the members in a chosen segment (was C8)
+- [ ] M51 Repeat purchase: for each item, how many members bought it on more than one day
+      and the median number of days between those purchases; the items bought again most
+      often (was C9)
 
 ### Presentation
 - [x] M24 Three charts: top items bar chart, monthly baskets line chart, basket size histogram
@@ -169,12 +178,8 @@ Only if all Musts and Shoulds are finished and tested.
 - [ ] C5 Timing comparison: graph lookup vs SQL query for related items
 - [ ] C7 List item names, or suggest close matches for an unknown item, so users need
       not know exact names (found in session 9: "bread" is not an item, "brown bread" is)
-- [ ] C8 Rule-based member segments: recency, frequency, average basket size (no ML).
-      Priority to be decided after session 13.
-- [ ] C9 Repeat purchase: items members buy again and the days between purchases.
-      Priority to be decided after session 13.
 
-C6 became M41.
+C6 became M41, C8 became M50 and C9 became M51.
 
 ## Won't have (this time)
 
