@@ -88,8 +88,9 @@ report explains this choice.
   `st.login()` needs; our code imports neither)
 - Services: PostgreSQL in Docker locally, Amazon Cognito for sign-up and login, one Amazon
   Lightsail instance running the same containers plus Caddy (HTTPS) in production
-- Approved, not yet added: `plotly`, for S6 (interactive web charts, session 16b,
-  decided 2026-12-13). matplotlib stays for PNG files, the CLI and the report.
+- Interactive web charts (S6, session 16b): Apache ECharts through `st.echarts_chart`,
+  which ships inside Streamlit, so no extra package. Plotly was approved first and
+  dropped for this reason. matplotlib stays for PNG files, the CLI and the report.
 - No SQLAlchemy, NetworkX, other web or GUI frameworks, or ML libraries.
 
 ## Folder structure
@@ -133,6 +134,7 @@ course_materials/          brief, rubric, lecture slides, read-only
 | `basket_analytics.py` | `BasketAnalytics` | Statistics and insights built on the repository |
 | `item_graph.py` | `ItemGraph` | The advanced data structure and its algorithms |
 | `visualisation_service.py` | `VisualisationService` | matplotlib charts saved to `outputs/charts/` |
+| `interactive_charts.py` | `InteractiveCharts` | ECharts option dicts for the web app's interactive charts (S6) |
 | `report_exporter.py` | `ReportExporter` | Write CSV files to `outputs/exports/` |
 | `config_loader.py` | `load_config()` (function) | Read `config.json`, check required keys exist |
 | `activity_logger.py` | `ActivityLogger` | Set up `logging` to `outputs/logs/activity.log` |
@@ -309,7 +311,10 @@ grouped Overview / Explore / Analyse / Manage; no dataset, or an empty one, is o
 the Datasets page. A page's views are tabs created with `on_change="rerun"`, and only the open tab runs
 (`tab.open`). Each run shows at most one `show_table`, because its widgets have no keys and
 two identical toolbars would clash. Colours live in `.streamlit/config.toml`, never in CSS;
-`primaryColor` equals `BAR_COLOUR` in `visualisation_service.py`, so change both together.
+`primaryColor` and `chartCategoricalColors` equal `BAR_COLOUR` in
+`visualisation_service.py`, so change them together; `chartSequentialColors` colours the
+heatmap. Charts are drawn with `st.echarts_chart` from `InteractiveCharts` options, with
+no `alt`: Streamlit then describes an ECharts chart from its title and data.
 
 Since session 15: a new user sees only the welcome page until their first dataset exists.
 The sidebar's **Dataset** box (key `DATASET_KEY`) offers only the user's own datasets; a

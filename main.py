@@ -16,6 +16,7 @@ from src.data_cleaner import DataCleaner
 from src.data_loader import DataLoader
 from src.database_manager import DatabaseManager
 from src.dataset_manager import SAMPLE_DATASET_NAME, DatasetManager
+from src.interactive_charts import InteractiveCharts
 from src.item_graph import ItemGraph
 from src.report_exporter import ReportExporter
 from src.user_interface import UserInterface
@@ -56,7 +57,8 @@ def build_services(config, database, dataset_id):
         dataset_id: the dataset the repository reads and changes.
 
     Returns:
-        dict of the objects, in the form UserInterface expects.
+        dict of the objects, in the form UserInterface expects; WebInterface also
+        uses "charts", the interactive charts.
     """
     repository = BasketRepository(database.connection, dataset_id)
     analytics = BasketAnalytics(repository, ItemGraph())
@@ -67,6 +69,7 @@ def build_services(config, database, dataset_id):
         "repository": repository,
         "analytics": analytics,
         "visualiser": VisualisationService(analytics, config["charts_dir"]),
+        "charts": InteractiveCharts(analytics),
         "exporter": ReportExporter(config["exports_dir"]),
     }
 

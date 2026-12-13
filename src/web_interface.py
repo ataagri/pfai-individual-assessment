@@ -113,6 +113,11 @@ OVERVIEW_PAIRS = 5
 INPUT_WIDTH = 220
 ITEM_WIDTH = 320
 CHART_WIDTH = 900
+CHART_HEIGHT = 420
+# A horizontal bar chart grows with its bars: the title and axis take CHART_EDGES
+# pixels, each bar BAR_SPACE, so 50 item names do not overlap.
+CHART_EDGES = 100
+BAR_SPACE = 24
 
 
 class WebInterface:
@@ -156,6 +161,7 @@ class WebInterface:
         self.repository = None
         self.analytics = None
         self.visualiser = None
+        self.charts = None
 
     # ----- Navigation -----
 
@@ -285,6 +291,7 @@ class WebInterface:
         self.repository = services["repository"]
         self.analytics = services["analytics"]
         self.visualiser = services["visualiser"]
+        self.charts = services["charts"]
 
     @staticmethod
     def make_page(method, title, icon, url_path, start_page, summary):
@@ -537,9 +544,32 @@ class WebInterface:
                                placeholder="Any")
 
     @staticmethod
-    def show_chart(figure, file_name, description):
-        """Show a matplotlib figure and a button to download it as a PNG file."""
-        st.pyplot(figure, width=CHART_WIDTH, alt=description)
+    def draw_chart(option, height=CHART_HEIGHT, width="stretch"):
+        """Draw an interactive chart from an InteractiveCharts option (S6).
+
+        No alt text is passed: for ECharts, Streamlit then gives screen readers a
+        description built from the chart's own title and data, which says more than
+        a fixed sentence could.
+        """
+        st.echarts_chart(option, height=height, width=width)
+
+    @staticmethod
+    def bar_chart_height(option):
+        """Return a height that gives every bar of a horizontal bar chart room for its label."""
+        bars = len(option["dataset"]["source"])
+        return max(CHART_HEIGHT, CHART_EDGES + BAR_SPACE * bars)
+
+    def show_chart(self, option, figure, file_name, height=CHART_HEIGHT):
+        """Show an interactive chart and a button to download the PNG version of it.
+
+        Args:
+            option: the chart from InteractiveCharts.
+            figure: the same chart as a matplotlib Figure from VisualisationService,
+                so the download matches the report's figures.
+            file_name: the PNG file's fixed name.
+            height: the chart's height in pixels.
+        """
+        self.draw_chart(option, height, CHART_WIDTH)
         st.download_button("Download PNG", VisualisationService.png_bytes(figure),
                            file_name=file_name, mime="image/png",
                            icon=":material/download:", on_click="ignore")
@@ -560,12 +590,13 @@ class WebInterface:
             "Mean items per basket": f"{self.analytics.basket_size_summary()['mean']:.2f}",
         })
         left, right = st.columns(2)
+        top_items = self.charts.top_items(OVERVIEW_ITEMS)
+        height = self.bar_chart_height(top_items)
+        # Both charts get the same height, so the two boxes line up.
         with left.container(border=True):
-            st.pyplot(self.visualiser.draw_monthly_baskets(),
-                      alt="Number of baskets in each month")
+            self.draw_chart(self.charts.monthly_baskets(), height)
         with right.container(border=True):
-            st.pyplot(self.visualiser.draw_top_items(OVERVIEW_ITEMS),
-                      alt="Purchases of the ten most purchased items")
+            self.draw_chart(top_items, height)
         left, right = st.columns(2)
         with left.container(border=True, height="stretch"):
             self.show_segment_overview()
@@ -663,7 +694,8 @@ class WebInterface:
 
     def charts_page(self):
         """Show the four charts, one per tab, each with a PNG download."""
-        st.caption("The charts of the report, drawn from the current data.")
+        st.caption("The charts of the report, drawn from the current data. Hover for "
+                   "exact values; drag the slider under a chart to zoom in.")
         self.show_views({
             "Most purchased items": self.chart_top_items,
             "Baskets per month": self.chart_monthly_baskets,
@@ -676,23 +708,24 @@ class WebInterface:
         with self.input_row():
             limit = st.number_input("Items", min_value=1, max_value=LARGEST_CHART_ITEMS,
                                     value=self.top_n, step=1, width=INPUT_WIDTH)
-        self.show_chart(self.visualiser.draw_top_items(limit), TOP_ITEMS_FILE,
-                        "Purchases of the most purchased items")
+        option = self.charts.top_items(limit)
+        self.show_chart(option, self.visualiser.draw_top_items(limit), TOP_ITEMS_FILE,
+                        self.bar_chart_height(option))
 
     def chart_monthly_baskets(self):
         """Draw the baskets per month chart."""
-        self.show_chart(self.visualiser.draw_monthly_baskets(), MONTHLY_BASKETS_FILE,
-                        "Number of baskets in each month")
+        self.show_chart(self.charts.monthly_baskets(), self.visualiser.draw_monthly_baskets(),
+                        MONTHLY_BASKETS_FILE)
 
     def chart_basket_sizes(self):
         """Draw the basket size chart."""
-        self.show_chart(self.visualiser.draw_basket_sizes(), BASKET_SIZES_FILE,
-                        "How many baskets have each number of items")
+        self.show_chart(self.charts.basket_sizes(), self.visualiser.draw_basket_sizes(),
+                        BASKET_SIZES_FILE)
 
     def chart_weekday_month(self):
         """Draw the weekday by month heatmap."""
-        self.show_chart(self.visualiser.draw_weekday_month_heatmap(), WEEKDAY_MONTH_FILE,
-                        "Average baskets per day for each weekday and month")
+        self.show_chart(self.charts.weekday_month_heatmap(),
+                        self.visualiser.draw_weekday_month_heatmap(), WEEKDAY_MONTH_FILE)
 
     # ----- Items page -----
 

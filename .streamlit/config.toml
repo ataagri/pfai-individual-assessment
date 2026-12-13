@@ -15,8 +15,8 @@ gatherUsageStats = false
 # Hide the developer menu (rerun, deploy); users of the app do not need it.
 toolbarMode = "viewer"
 
-# One locked light theme: the matplotlib charts are drawn on white, so a dark theme
-# would show them as white boxes.
+# One locked light theme, so the app matches the downloadable PNG charts, which
+# matplotlib draws on white.
 [theme]
 base = "light"
 # The charts' colour (BAR_COLOUR in src/visualisation_service.py). White button text on it
@@ -28,4 +28,11 @@ textColor = "#1f2933"
 borderColor = "#dbe2ea"
 dataframeHeaderBackgroundColor = "#eef3fa"
 baseRadius = "medium"
+# The interactive charts (S6). Every chart has one series, so it takes the first colour,
+# the same blue as the PNG charts. The heatmap uses the sequential list: ten steps of
+# matplotlib's "Blues", as in the PNG, without its near-white end so the palest cell
+# still differs from an empty one.
+chartCategoricalColors = ["#1d6fd6"]
+chartSequentialColors = ["#e3eef9", "#d0e1f2", "#b7d4ea", "#94c4df", "#6aaed6",
+                         "#4a98c9", "#2e7ebc", "#1764ab", "#084a91", "#08306b"]
 paddingTop = "2rem"

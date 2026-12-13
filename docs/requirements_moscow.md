@@ -38,7 +38,7 @@ notes are written.
 | 14b | M52 | Professional UI and UX for the Streamlit app (added after session 14) |
 | 15 | M45–M48, M53 | Cognito login, onboarding, uploads, multiple datasets per user, isolation tests |
 | 16 | M49 | Lightsail deployment |
-| 16b | S6 | Interactive Plotly charts in the web app (added after session 16) |
+| 16b | S6 | Interactive ECharts charts in the web app, `InteractiveCharts` (added after session 16) |
 | 17 | M29, M31 | Screenshots of the final system, report |
 
 Why this order:
@@ -192,16 +192,19 @@ Clear value and easy to add once the Musts work.
 - [ ] S1 Export analytics reports (top items, top members) to CSV
 - [ ] S4 Class or architecture diagram for the report (`docs/`)
 - [ ] S5 PostgreSQL row-level security as a second isolation layer behind M48
-- [ ] S6 Interactive charts in the Streamlit app with **Plotly** (session 16b; chosen by
-      the student on 2026-12-13 over Streamlit's built-in charts, because one library
-      also draws the weekday-by-month heatmap). Every chart the web app shows (the four
-      tabs of the Charts page and the overview's charts) becomes a Plotly figure with
-      hover values and zoom, drawn with `st.plotly_chart`, in the theme's colours
-      (`BAR_COLOUR`, `primaryColor`). The "Download PNG" buttons, the CLI charts and
-      the PNG files in `outputs/charts/` stay matplotlib (`VisualisationService`), so
-      the report's figures and M24 do not change. Adds `plotly` to `requirements.txt`.
-      Figures are built from the same `BasketAnalytics` data, outside `WebInterface`,
-      and tested on their data without Streamlit
+- [x] S6 Interactive charts in the Streamlit app (session 16b). Every chart the web app
+      shows (the four tabs of the Charts page and the overview's two charts) is drawn with
+      `st.echarts_chart`: hover values on all four, a zoom slider on the two along an axis
+      of time or size (baskets per month, basket sizes), in the theme's colours
+      (`chartCategoricalColors` and `chartSequentialColors` in `.streamlit/config.toml`).
+      The option dicts are built by `InteractiveCharts` from the same `BasketAnalytics`
+      data, outside `WebInterface`, and tested without Streamlit. The "Download PNG"
+      buttons, the CLI charts and `outputs/charts/` stay matplotlib
+      (`VisualisationService`), so the report's figures and M24 do not change.
+      First filed as Plotly (chosen over Streamlit's built-in charts because one library
+      also draws the heatmap); switched to Apache ECharts by the student at the start of
+      session 16b, because ECharts ships inside Streamlit 1.68 (no new package), draws the
+      heatmap too, and is what Streamlit's documentation recommends for new charts
 
 S2 became M39 and S3 became M42.
 

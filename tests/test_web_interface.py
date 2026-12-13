@@ -343,6 +343,20 @@ class TestNavigation(WebTestCase):
         # The segment table and the pairs table.
         self.assertEqual(len(self.app.dataframe), 2)
 
+    def test_overview_charts_are_interactive(self):
+        titles = [chart.spec["title"]["text"] for chart in self.app.echarts_chart]
+        self.assertEqual(titles, ["Baskets per month", "Top 5 most purchased items"])
+
+    def test_each_chart_tab_shows_a_chart_and_a_png_download(self):
+        self.open_page("charts")
+        for label in TABS["charts"][1]:
+            with self.subTest(tab=label):
+                self.open_tab("charts", label)
+                self.assertEqual(len(self.app.echarts_chart), 1)
+                downloads = self.app.get("download_button")
+                self.assertEqual(len(downloads), 1)
+                self.assertEqual(downloads[0].proto.label, "Download PNG")
+
 
 class TestEmptyDataset(WebTestCase):
     """An empty sample copy: only the Datasets page is offered, and it loads the sample data."""

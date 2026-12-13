@@ -53,7 +53,8 @@ class TestBuildServices(PostgresTestCase):
     def test_has_every_service_the_menu_needs(self):
         self.assertEqual(
             sorted(self.services),
-            ["analytics", "cleaner", "database", "exporter", "loader", "repository", "visualiser"],
+            ["analytics", "charts", "cleaner", "database", "exporter", "loader", "repository",
+             "visualiser"],
         )
 
     def test_one_shared_connection(self):
@@ -64,6 +65,7 @@ class TestBuildServices(PostgresTestCase):
 
     def test_charts_and_analytics_share_one_object(self):
         self.assertIs(self.services["visualiser"].analytics, self.services["analytics"])
+        self.assertIs(self.services["charts"].analytics, self.services["analytics"])
         self.assertIs(self.services["analytics"].repository, self.services["repository"])
 
     def test_paths_come_from_config(self):

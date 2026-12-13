@@ -76,7 +76,7 @@ While the open dataset is empty, only the **Datasets** page is offered.
 |---|---|---|
 | | Overview | Totals, baskets per month, the most purchased items, member segments and the pairs bought together most above chance |
 | Explore | Records | Every filter of the menu's combined search in one form: member, item, start and end date, month, year, basket size (smallest, largest), purchases of the item (smallest, largest). Leave a filter empty to switch it off; with none, every record is shown |
-| Explore | Charts | The four charts, one per tab, each with a PNG download |
+| Explore | Charts | The four charts, one per tab: hover for exact values, zoom with the slider, download as PNG |
 | Analyse | Items | Most and least purchased items, items rising or falling between two years, items bought again |
 | Analyse | Members | Most active members, member segments and their rules, the members in one segment |
 | Analyse | Activity | Baskets per month, average baskets by weekday and month, basket sizes |
