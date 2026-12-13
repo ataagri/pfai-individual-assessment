@@ -9,8 +9,8 @@ __pycache__/
 # Generated database (rebuilt from the cleaned CSV)
 data/processed/*.db
 
-# Generated logs
-outputs/logs/*.log
+# Generated outputs
+outputs/
 
 # Report drafts and notes stay local only
 report/
