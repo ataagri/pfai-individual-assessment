@@ -292,8 +292,22 @@ docker compose run --rm app python main.py
   and need no Cognito settings.
 - **Deployment**: Lightsail container service, Micro power, **one node** (Streamlit keeps
   each session in one process), plus a Lightsail managed PostgreSQL database. HTTPS comes
-  from the container service. Use the student's own AWS account only; print the account and
-  profile before any AWS command.
+  from the container service. Deploy only to the student's separate AWS account for this
+  coursework (see below).
+
+### AWS account for deployment
+
+- **Never use the AWS accounts already set up on this machine.** The profiles in `~/.aws`
+  and the `AWS_PROFILE` variable set in the shell belong to the student's work, not to this
+  coursework. A plain `aws` command goes to that work account.
+- The app is deployed to a **separate AWS account** that the student provides. Its profile
+  name and account ID are given by the student at the start of session 16; until then no
+  AWS command is run at all.
+- Every AWS command names that profile explicitly with `--profile`; never rely on
+  `AWS_PROFILE` or the default profile.
+- Before the first AWS command of a session, run `aws sts get-caller-identity --profile
+  <deploy profile>`, show the account ID, and stop unless the student confirms it is the
+  deployment account.
 
 ## Git and commits
 

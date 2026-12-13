@@ -132,7 +132,9 @@ The brief requires M1–M34. M35–M49 are the phase 2 scope the student committ
 
 ### Deployment
 - [ ] M49 Deploy to Amazon Lightsail: container service (Micro, one node) and managed
-      PostgreSQL, HTTPS, secrets kept outside the repository, in the student's own AWS account
+      PostgreSQL, HTTPS, secrets kept outside the repository, in the student's separate
+      deployment account, never the work accounts set up on this machine (CLAUDE.md,
+      "AWS account for deployment")
 
 ### Extension features (brief asks for at least three)
 - [x] M25 Handle invalid inputs without crashing
