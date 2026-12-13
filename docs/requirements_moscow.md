@@ -139,10 +139,11 @@ side.
       project skill `.claude/skills/developing-with-streamlit`
 
 ### Users and datasets
-- [ ] M45 Sign up and log in with Amazon Cognito through Streamlit `st.login()` (OIDC);
+- [x] M45 Sign up and log in with Amazon Cognito through Streamlit `st.login()` (OIDC);
       anyone with an email address can sign up, and Cognito verifies the address with a
-      code. Login gate and its tests done in session 15; ticked after a real login once
-      the user pool exists (session 16). (Until 2026-12-13 sign-up was limited to Warwick
+      code. Login gate and its tests done in session 15; ticked on 2026-12-13 (session
+      16) after the student signed up, confirmed the email code and logged in on the
+      deployed app. (Until 2026-12-13 sign-up was limited to Warwick
       addresses by a pre sign-up Lambda; the student dropped that limit, see W9.)
 - [x] M46 One-time choice straight after sign-up, never shown at later logins:
       "Start with the sample dataset" (the user gets their own copy) or "Start with your
