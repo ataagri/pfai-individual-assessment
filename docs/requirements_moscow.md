@@ -237,5 +237,9 @@ Out of scope. Mention in the report's future improvements where relevant.
 - W9 Limiting sign-up to Warwick email addresses: dropped on 2026-12-13 so that anyone can
   sign up and try the app
 - W8 More than one app node: Streamlit keeps each session in one process
+- W10 CI/CD (tests in GitHub Actions on every push, automatic deployment to Lightsail):
+      considered on 2026-12-13 and declined by the student. Deploying stays manual with
+      `deploy/deploy.sh`, which shows the AWS account and waits for a `y`; named in the
+      report's future improvements
 
 W2 (web UI) became M44 and W6 (user accounts) became M45–M48 on 2026-12-13.

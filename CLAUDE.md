@@ -117,6 +117,7 @@ outputs/charts/            PNG charts
 outputs/exports/           CSV exports of filtered data and reports
 outputs/logs/              activity log
 report/                    reflective report drafts, ai_usage_log.md
+report/latex/              the report in LaTeX (report.tex, figures/), the version to edit since session 17
 report/notes/              per-section report notes, bug log, appendix (filled while building)
 report/screenshots/        screenshots of the system running
 docs/                      requirements_moscow.md, diagrams
