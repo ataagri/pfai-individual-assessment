@@ -38,6 +38,7 @@ notes are written.
 | 14b | M52 | Professional UI and UX for the Streamlit app (added after session 14) |
 | 15 | M45–M48, M53 | Cognito login, onboarding, uploads, multiple datasets per user, isolation tests |
 | 16 | M49 | Lightsail deployment |
+| 16b | S6 | Interactive Plotly charts in the web app (added after session 16) |
 | 17 | M29, M31 | Screenshots of the final system, report |
 
 Why this order:
@@ -51,6 +52,9 @@ Why this order:
 - **The UI is polished before login** (14b), so the login and onboarding pages are built in
   the final style, and the screenshots in session 17 show it.
 - **Screenshots and the report come last** because they must show the final system.
+- **S6 comes before session 17 although Musts M29 and M31 are open**: the student's
+  decision on 2026-12-13, so the screenshots show the interactive charts. Every other
+  Should still waits for the Musts.
 
 Not sessions of their own: **M12** (parameterised queries), **M25** (invalid input) and
 **M27** (unit tests) apply in every session.
@@ -188,6 +192,16 @@ Clear value and easy to add once the Musts work.
 - [ ] S1 Export analytics reports (top items, top members) to CSV
 - [ ] S4 Class or architecture diagram for the report (`docs/`)
 - [ ] S5 PostgreSQL row-level security as a second isolation layer behind M48
+- [ ] S6 Interactive charts in the Streamlit app with **Plotly** (session 16b; chosen by
+      the student on 2026-12-13 over Streamlit's built-in charts, because one library
+      also draws the weekday-by-month heatmap). Every chart the web app shows (the four
+      tabs of the Charts page and the overview's charts) becomes a Plotly figure with
+      hover values and zoom, drawn with `st.plotly_chart`, in the theme's colours
+      (`BAR_COLOUR`, `primaryColor`). The "Download PNG" buttons, the CLI charts and
+      the PNG files in `outputs/charts/` stay matplotlib (`VisualisationService`), so
+      the report's figures and M24 do not change. Adds `plotly` to `requirements.txt`.
+      Figures are built from the same `BasketAnalytics` data, outside `WebInterface`,
+      and tested on their data without Streamlit
 
 S2 became M39 and S3 became M42.
 

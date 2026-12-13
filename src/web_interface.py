@@ -597,7 +597,9 @@ class WebInterface:
         """
         st.caption("Leave a filter empty to switch it off. With no filters, every record "
                    "is shown.")
-        with st.form("record_filters"):
+        # enter_to_submit=False: with it on, Streamlit draws "Press Enter to submit form"
+        # over the text of a focused number box. The same on every form with one.
+        with st.form("record_filters", enter_to_submit=False):
             filters = self.ask_record_filters()
             searched = st.form_submit_button("Search", type="primary",
                                              icon=":material/search:")
@@ -1009,7 +1011,7 @@ class WebInterface:
 
     def add_item_to_basket(self, basket_id, _records):
         """Add an item to the basket; an item already there gets more quantity."""
-        with st.form("add_item"):
+        with st.form("add_item", enter_to_submit=False):
             with self.input_row():
                 item_name = self.ask_item()
                 quantity = self.ask_quantity("Quantity")
@@ -1041,7 +1043,7 @@ class WebInterface:
 
     def change_item_quantity(self, basket_id, records):
         """Set the quantity of an item already in the basket."""
-        with st.form("change_quantity"):
+        with st.form("change_quantity", enter_to_submit=False):
             with self.input_row():
                 item_name = self.ask_item_in_basket(records)
                 quantity = self.ask_quantity("New quantity")

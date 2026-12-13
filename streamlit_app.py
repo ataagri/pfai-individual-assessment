@@ -31,6 +31,16 @@ USER_KEY = "user"
 # that lost its Cognito settings never opens everyone's data to one shared user.
 ALLOW_LOCAL_USER = "ALLOW_LOCAL_USER"
 
+# What the app offers, shown on the login page: (icon, title, one line).
+LOGIN_FEATURES = [
+    (":material/search:", "Search records",
+     "Filter every purchase by member, item, date or basket size."),
+    (":material/hub:", "Bought together",
+     "Item pairs, \"also bought\" and lift from the item graph."),
+    (":material/group:", "Members and trends",
+     "Segments, repeat buyers and baskets over time."),
+]
+
 logger = logging.getLogger(__name__)
 
 
@@ -100,12 +110,23 @@ def get_identity():
 
 def login_page():
     """Show the login page and stop; Cognito's own pages do login and sign-up."""
-    st.set_page_config(page_title="Log in")
-    st.title("Supermarket basket analytics", icon=":material/shopping_basket:", anchor=False)
-    st.markdown("Log in with your email address. New users can sign up on the same page: "
-                "Cognito sends a code to confirm the address.")
-    if st.button("Log in or sign up", type="primary", icon=":material/login:"):
-        st.login()
+    # Centred: a short card reads better than one line across a wide screen.
+    st.set_page_config(page_title="Log in", layout="centered")
+    st.space("large")
+    with st.container(border=True, horizontal_alignment="center", gap="medium"):
+        st.title("Supermarket basket analytics", icon=":material/shopping_basket:",
+                 anchor=False, text_alignment="center")
+        st.markdown("See what shoppers buy, what they buy together and how their baskets "
+                    "change over time.", text_alignment="center")
+        for column, (icon, title, text) in zip(st.columns(3), LOGIN_FEATURES):
+            with column:
+                st.markdown(f"{icon} **{title}**", text_alignment="center")
+                st.caption(text, text_alignment="center")
+        if st.button("Log in or sign up", type="primary", icon=":material/login:",
+                     width="stretch"):
+            st.login()
+        st.caption("New here? Sign up on the same page with your email address; "
+                   "Cognito sends a code to confirm it.", text_alignment="center")
     st.stop()
 
 

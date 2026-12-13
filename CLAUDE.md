@@ -88,6 +88,8 @@ report explains this choice.
   `st.login()` needs; our code imports neither)
 - Services: PostgreSQL in Docker locally, Amazon Cognito for sign-up and login, one Amazon
   Lightsail instance running the same containers plus Caddy (HTTPS) in production
+- Approved, not yet added: `plotly`, for S6 (interactive web charts, session 16b,
+  decided 2026-12-13). matplotlib stays for PNG files, the CLI and the report.
 - No SQLAlchemy, NetworkX, other web or GUI frameworks, or ML libraries.
 
 ## Folder structure
