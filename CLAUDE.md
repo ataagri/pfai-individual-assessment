@@ -7,10 +7,10 @@ the supermarket basket dataset.
 **Phase 1 (done):** command-line app on SQLite. **Phase 2 (agreed 2026-12-13, in progress):**
 PostgreSQL, Docker, a Streamlit app alongside the CLI, Cognito sign-up and login, per-user
 datasets, deployment to Amazon Lightsail. Sections below marked *phase 2 target* describe
-where the code is going, not where it is. Since session 11 (2026-12-13) the database is
-PostgreSQL, run with Docker; since session 14 the Streamlit app runs alongside the CLI; since
-session 15 it has the Cognito login, onboarding, uploads and up to 5 datasets per user;
-since session 16 it is deployed on one Lightsail instance.
+where the code is going, not where it is. The database is PostgreSQL, run with Docker
+(since 2026-12-13); the Streamlit app runs alongside the CLI, has the Cognito login,
+onboarding, uploads and up to 5 datasets per user, and is deployed on one Lightsail
+instance.
 
 ## The three rules that matter most
 
@@ -88,7 +88,7 @@ report explains this choice.
   `st.login()` needs; our code imports neither)
 - Services: PostgreSQL in Docker locally, Amazon Cognito for sign-up and login, one Amazon
   Lightsail instance running the same containers plus Caddy (HTTPS) in production
-- Interactive web charts (S6, session 16b): Apache ECharts through `st.echarts_chart`,
+- Interactive web charts (S6): Apache ECharts through `st.echarts_chart`,
   which ships inside Streamlit, so no extra package. Plotly was approved first and
   dropped for this reason. matplotlib stays for PNG files, the CLI and the report.
 - No SQLAlchemy, NetworkX, other web or GUI frameworks, or ML libraries.
@@ -142,7 +142,7 @@ gives `WebInterface` a function that builds one set per dataset (`main.build_ser
 contains SQL or analysis code. Change this table if the design changes, so it always matches
 the code.
 
-## Database schema (PostgreSQL, since session 11)
+## Database schema (PostgreSQL)
 
 Every data table belongs to a dataset, and a dataset belongs to a user. Member numbers and
 item names are only unique inside one dataset.
@@ -200,7 +200,7 @@ by the planner's choice (one 16 kB page); its UNIQUE index is usable.
   (`LARGEST_ID`, `LARGEST_QUANTITY`), because an out-of-range value raises
   `NumericValueOutOfRange`, which is not a `ValueError`.
 
-## Database schema, phase 1 (SQLite, replaced in session 11)
+## Database schema, phase 1 (SQLite, replaced by PostgreSQL)
 
 Four tables without users or datasets, dates as ISO text.
 
@@ -285,7 +285,7 @@ insights, "common item combinations" and "customers who bought this also bought"
 
 ## Running the app
 
-Since session 14: Streamlit on http://localhost:8501 (the image's default command), the CLI
+Streamlit on http://localhost:8501 (the image's default command), the CLI
 from the same image:
 ```bash
 docker compose up --build
@@ -296,7 +296,7 @@ the log once per process (the script reruns on every click). In the web app a co
 chosen for sorting goes only to pandas, never to SQL; items are chosen from
 `BasketRepository.get_item_names()`, so they cannot be misspelt.
 
-Since session 14b (M52): the pages are `WebInterface` methods passed to `st.navigation`,
+Pages (M52): the pages are `WebInterface` methods passed to `st.navigation`,
 grouped Overview / Explore / Analyse / Manage; no dataset, or an empty one, is offered only
 the Datasets page. A page's views are tabs created with `on_change="rerun"`, and only the open tab runs
 (`tab.open`). Each run shows at most one `show_table`, because its widgets have no keys and
@@ -306,7 +306,7 @@ two identical toolbars would clash. Colours live in `.streamlit/config.toml`, ne
 heatmap. Charts are drawn with `st.echarts_chart` from `InteractiveCharts` options, with
 no `alt`: Streamlit then describes an ECharts chart from its title and data.
 
-Since session 15: a new user sees only the welcome page until their first dataset exists.
+Datasets (M46, M53): a new user sees only the welcome page until their first dataset exists.
 The sidebar's **Dataset** box (key `DATASET_KEY`) offers only the user's own datasets; a
 dataset's objects are rebuilt, and the stored search dropped, when it changes. To open a
 dataset from code, set `NEXT_DATASET_KEY` and rerun: a widget's own key cannot be changed
@@ -314,7 +314,7 @@ after the widget is drawn.
 
 ## Users, datasets and deployment (phase 2 target)
 
-- **Login** (code done in session 15): Streamlit `st.login()` against an Amazon Cognito
+- **Login** (done): Streamlit `st.login()` against an Amazon Cognito
   user pool (OIDC), turned on by an `[auth]` section (keys in `.streamlit/secrets.toml.example`).
   Cognito's hosted pages do sign-up, email verification, login and password reset; the
   app never handles passwords. Anyone with an email address can sign up (decided
@@ -329,7 +329,7 @@ after the widget is drawn.
   and need no Cognito settings. The web app runs as the local user only when
   `ALLOW_LOCAL_USER=1` (set in `docker-compose.yml`); with neither that nor `[auth]` it
   refuses to start, so a deployment that lost its login never shares one user.
-- **Deployment** (done in session 16): **one Lightsail instance** (`small_3_0`, Ubuntu
+- **Deployment** (done): **one Lightsail instance** (`small_3_0`, Ubuntu
   24.04) running `deploy/compose.yml`: `caddy` (HTTPS, Let's Encrypt for
   `<static IP>.sslip.io`), `app` and `db`, the same image and database as locally.
   Secrets exist only on the server, written once by `deploy/create_server_secrets.sh`;
@@ -346,7 +346,7 @@ after the widget is drawn.
 - The app is deployed to a **separate AWS account** that the student provides: profile
   **`pfai-deploy`** (an IAM user in a member account of the student's own AWS
   organization), region `eu-west-2`. The account ID is not written here because the
-  repository is public; the student confirmed it in session 16.
+  repository is public; the student has confirmed it.
 - Every AWS command names that profile explicitly with `--profile pfai-deploy`; never
   rely on `AWS_PROFILE` or the default profile.
 - Before the first AWS command of a session, run `aws sts get-caller-identity --profile
