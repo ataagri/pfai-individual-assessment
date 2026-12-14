@@ -1,0 +1,64 @@
+// Flow: what happens from opening the web app to a downloaded result
+// (streamlit_app.py and WebInterface). Diamonds are checks the code makes.
+// Render: sh docs/diagrams/build.sh
+digraph flow {
+    graph [rankdir=TB, fontname="Helvetica", fontsize=10, nodesep=0.3, ranksep=0.32,
+           newrank=true, pad=0.1];
+    node  [shape=box, style="rounded,filled", fillcolor="white", color="#1d6fd6",
+           fontname="Helvetica", fontsize=10, margin="0.12,0.05"];
+    edge  [color="#555555", arrowsize=0.6, fontname="Helvetica", fontsize=9];
+
+    start     [label="Open the app's URL", shape=ellipse, color="#555555", fillcolor="#f2f2f2"];
+    logged_in [label="Logged in?", shape=diamond, style=filled, fillcolor="#eef4fc"];
+    cognito   [label=<<b>Cognito's pages</b><br/><font point-size="9">sign up, email code, log in;<br/>the app never sees a password</font>>,
+               color="#555555", fillcolor="#f2f2f2"];
+    user_row  [label=<<b>AccountService</b><br/><font point-size="9">find or create the user by Cognito sub</font>>];
+    onboarded [label="First visit?\n(onboarded_at NULL)", shape=diamond, style=filled, fillcolor="#eef4fc"];
+    welcome   [label=<<b>Welcome page</b><br/><font point-size="9">sample dataset or own CSV</font>>];
+    load      [label=<<b>DataLoader</b><br/><font point-size="9">read the file, check the three columns</font>>];
+    valid     [label="Usable file?", shape=diamond, style=filled, fillcolor="#eef4fc"];
+    refused   [label="Say why; nothing stored", color="#b3261e", fillcolor="#fdf1f0"];
+    clean     [label=<<b>DataCleaner</b><br/><font point-size="9">dates, item names, repeats as quantity</font>>];
+    limit     [label="Fewer than\n5 datasets?", shape=diamond, style=filled, fillcolor="#eef4fc"];
+    store     [label=<<b>DatasetManager</b><br/><font point-size="9">create and fill the dataset in one transaction;<br/>first one sets onboarded_at</font>>];
+    choose    [label=<<b>Sidebar: choose a dataset</b><br/><font point-size="9">only the user's own are offered</font>>];
+    pages     [label=<<b>Pick a page</b><br/><font point-size="9">Overview · Explore: Records, Charts<br/>Analyse: Items, Members, Activity, Item graph<br/>Manage: Baskets, Datasets</font>>];
+    query     [label=<<b>BasketRepository / BasketAnalytics</b><br/><font point-size="9">fixed SQL, choices as parameters, dataset_id always</font>>];
+    show      [label=<<b>Table or chart</b><br/><font point-size="9">sorted and paged in pandas</font>>];
+    download  [label="Download CSV or PNG", shape=ellipse, color="#555555", fillcolor="#f2f2f2"];
+    add       [label="Add a dataset\n(Datasets page)", color="#555555", fillcolor="#f2f2f2"];
+
+    // Two lanes side by side, so the page holds the whole flow.
+    subgraph cluster_in {
+        label="Log in and load data"; style="rounded"; color="#999999"; fontsize=11;
+        start; logged_in; cognito; user_row; onboarded; welcome; load; valid; refused;
+        clean; limit; store;
+    }
+    subgraph cluster_use {
+        label="Use the dataset"; style="rounded"; color="#999999"; fontsize=11;
+        choose; pages; query; show; download; add;
+    }
+    {rank=same; logged_in; choose;}
+
+    start -> logged_in;
+    logged_in -> cognito    [label=" no"];
+    cognito -> user_row;
+    logged_in -> user_row   [label=" yes"];
+    user_row -> onboarded;
+    onboarded -> welcome    [label=" yes"];
+    onboarded -> choose     [label=" no"];
+    welcome -> load;
+    load -> valid;
+    valid -> refused        [label=" no"];
+    valid -> clean          [label=" yes"];
+    clean -> limit;
+    limit -> store          [label=" yes"];
+    limit -> refused        [label=" no"];
+    store -> choose;
+    choose -> pages;
+    pages -> query;
+    query -> show;
+    show -> download;
+    pages -> add            [style=dashed];
+    add -> load             [style=dashed];
+}

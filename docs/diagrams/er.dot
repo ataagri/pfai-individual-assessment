@@ -1,0 +1,81 @@
+// Entity-relationship diagram of the PostgreSQL schema (src/database_manager.py).
+// Crow's foot notation: a bar is "exactly one", a circle and crow's foot "zero or more".
+// Every foreign key is ON DELETE CASCADE, so deleting a dataset deletes all its rows.
+// Render: sh docs/diagrams/build.sh
+digraph er {
+    graph [rankdir=TB, fontname="Helvetica", nodesep=0.6, ranksep=0.6, pad=0.1];
+    node  [shape=plain, fontname="Helvetica", fontsize=10];
+    edge  [dir=both, arrowtail=teetee, arrowhead=crowodot, color="#555555", arrowsize=0.8];
+
+    users [label=<
+      <table border="0" cellborder="1" cellspacing="0" cellpadding="4" color="#1d6fd6">
+        <tr><td bgcolor="#1d6fd6" colspan="2"><font color="white"><b>users</b></font></td></tr>
+        <tr><td align="left" port="pk"><b>PK</b></td><td align="left">user_id</td></tr>
+        <tr><td align="left">UQ</td><td align="left">cognito_sub</td></tr>
+        <tr><td></td><td align="left">email</td></tr>
+        <tr><td></td><td align="left">created_at</td></tr>
+        <tr><td></td><td align="left">onboarded_at (NULL until first dataset)</td></tr>
+      </table>>];
+
+    datasets [label=<
+      <table border="0" cellborder="1" cellspacing="0" cellpadding="4" color="#1d6fd6">
+        <tr><td bgcolor="#1d6fd6" colspan="2"><font color="white"><b>datasets</b></font></td></tr>
+        <tr><td align="left"><b>PK</b></td><td align="left">dataset_id</td></tr>
+        <tr><td align="left">FK</td><td align="left">user_id</td></tr>
+        <tr><td></td><td align="left">name</td></tr>
+        <tr><td></td><td align="left">source: 'sample' or 'upload'</td></tr>
+        <tr><td></td><td align="left">created_at</td></tr>
+      </table>>];
+
+    members [label=<
+      <table border="0" cellborder="1" cellspacing="0" cellpadding="4" color="#1d6fd6">
+        <tr><td bgcolor="#1d6fd6" colspan="2"><font color="white"><b>members</b></font></td></tr>
+        <tr><td align="left"><b>PK</b>, FK</td><td align="left">dataset_id</td></tr>
+        <tr><td align="left"><b>PK</b></td><td align="left">member_id</td></tr>
+      </table>>];
+
+    items [label=<
+      <table border="0" cellborder="1" cellspacing="0" cellpadding="4" color="#1d6fd6">
+        <tr><td bgcolor="#1d6fd6" colspan="2"><font color="white"><b>items</b></font></td></tr>
+        <tr><td align="left"><b>PK</b></td><td align="left">item_id</td></tr>
+        <tr><td align="left">FK, UQ1</td><td align="left">dataset_id</td></tr>
+        <tr><td align="left">UQ1</td><td align="left">item_name (lower case)</td></tr>
+      </table>>];
+
+    baskets [label=<
+      <table border="0" cellborder="1" cellspacing="0" cellpadding="4" color="#1d6fd6">
+        <tr><td bgcolor="#1d6fd6" colspan="2"><font color="white"><b>baskets</b></font></td></tr>
+        <tr><td align="left"><b>PK</b></td><td align="left">basket_id</td></tr>
+        <tr><td align="left">FK, UQ1</td><td align="left">dataset_id</td></tr>
+        <tr><td align="left">FK, UQ1</td><td align="left">member_id</td></tr>
+        <tr><td align="left">UQ1</td><td align="left">basket_date (DATE)</td></tr>
+      </table>>];
+
+    basket_items [label=<
+      <table border="0" cellborder="1" cellspacing="0" cellpadding="4" color="#1d6fd6">
+        <tr><td bgcolor="#1d6fd6" colspan="2"><font color="white"><b>basket_items</b></font></td></tr>
+        <tr><td align="left"><b>PK</b></td><td align="left">basket_item_id</td></tr>
+        <tr><td align="left">FK, UQ1</td><td align="left">basket_id</td></tr>
+        <tr><td align="left">FK, UQ1</td><td align="left">item_id</td></tr>
+        <tr><td></td><td align="left">quantity (&gt; 0, default 1)</td></tr>
+      </table>>];
+
+    note [shape=note, fontsize=9, color="#999999", fontcolor="#333333", label=<
+      <table border="0" cellpadding="1">
+        <tr><td align="left">PK primary key (identity ids), FK foreign key,</td></tr>
+        <tr><td align="left">UQ1 columns unique together. Every FK cascades on delete.</td></tr>
+        <tr><td align="left">Indexes: baskets (dataset_id, basket_date),</td></tr>
+        <tr><td align="left">basket_items (item_id).</td></tr>
+      </table>>];
+
+    // Two rows: who owns the data on top, the purchases below.
+    {rank=same; users; datasets; items;}
+    {rank=same; members; baskets; basket_items; note;}
+
+    users -> datasets   [label=" owns", fontsize=8, fontname="Helvetica"];
+    datasets -> items;
+    datasets -> members;
+    members -> baskets  [label=" shops on a day", fontsize=8, fontname="Helvetica"];
+    baskets -> basket_items;
+    items -> basket_items;
+}

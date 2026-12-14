@@ -1,0 +1,65 @@
+// AWS deployment (deploy/README.md): one Lightsail instance running deploy/compose.yml,
+// and a Cognito user pool for sign-up and login, in the coursework account, eu-west-2.
+// Render: sh docs/diagrams/build.sh
+digraph aws {
+    graph [rankdir=LR, fontname="Helvetica", fontsize=10, nodesep=0.3, ranksep=0.45,
+           compound=true, newrank=true, pad=0.1];
+    node  [shape=box, style="rounded,filled", fillcolor="white", color="#1d6fd6",
+           fontname="Helvetica", fontsize=10, margin="0.12,0.05"];
+    edge  [color="#555555", arrowsize=0.6, fontname="Helvetica", fontsize=8];
+
+    browser [label=<<b>Browser</b><br/><font point-size="9">marker or user</font>>,
+             shape=ellipse, color="#555555", fillcolor="#f2f2f2"];
+    laptop  [label=<<b>Student's laptop</b><br/><font point-size="9">deploy.sh</font>>,
+             shape=ellipse, color="#555555", fillcolor="#f2f2f2"];
+    sslip   [label=<<b>sslip.io DNS</b><br/><font point-size="9">13.41.39.158.sslip.io<br/>→ 13.41.39.158</font>>,
+             color="#555555", fillcolor="#f2f2f2"];
+    letsencrypt [label=<<b>Let's Encrypt</b><br/><font point-size="9">free HTTPS certificate</font>>,
+             color="#555555", fillcolor="#f2f2f2"];
+
+    subgraph cluster_aws {
+        label="AWS: coursework account, region eu-west-2 (London)"; labeljust=l;
+        style="rounded"; color="#ff9900"; penwidth=1.5; fontsize=11;
+
+        subgraph cluster_cognito {
+            label="Amazon Cognito"; style="rounded,filled"; fillcolor="#fff7eb"; color="#ff9900";
+            pool [label=<<b>User pool</b><br/><font point-size="9">managed login: sign up,<br/>email code, log in, reset</font>>];
+            client [label=<<b>App client</b><br/><font point-size="9">OIDC, authorisation code,<br/>client secret</font>>];
+        }
+
+        subgraph cluster_lightsail {
+            label="Amazon Lightsail"; style="rounded,filled"; fillcolor="#fff7eb"; color="#ff9900";
+            ip       [label=<<b>Static IP</b><br/><font point-size="9">13.41.39.158</font>>];
+            firewall [label=<<b>Firewall</b><br/><font point-size="9">80, 443 open; 22 only<br/>from the student's IP</font>>];
+
+            subgraph cluster_instance {
+                label="Instance: Ubuntu 24.04, 2 vCPU, 2 GB, Docker Compose"; style="rounded,filled";
+                fillcolor="white"; color="#999999";
+                caddy [label=<<b>caddy</b><br/><font point-size="9">HTTPS on 443,<br/>80 redirects</font>>];
+                app   [label=<<b>app</b><br/><font point-size="9">Streamlit, port 8501<br/>(same image as local)</font>>];
+                db    [label=<<b>db</b><br/><font point-size="9">PostgreSQL 16,<br/>no published port</font>>, shape=cylinder];
+                secrets [label=<<b>Secrets, mode 600</b><br/><font point-size="9">deploy/.env, secrets.toml;<br/>never in git</font>>,
+                         shape=note, color="#999999"];
+                volumes [label=<<b>Volumes</b><br/><font point-size="9">db_data, caddy_data</font>>,
+                         shape=folder, color="#999999"];
+            }
+        }
+    }
+
+    browser -> sslip      [style=dashed, label=" look up"];
+    browser -> ip         [label=" HTTPS"];
+    ip -> firewall;
+    firewall -> caddy;
+    caddy -> app          [label=" proxy"];
+    app -> db             [label=" SQL"];
+    db -> volumes         [style=dashed];
+    app -> secrets        [style=dashed, dir=back, label=" read"];
+    caddy -> letsencrypt  [style=dashed, label=" certificate"];
+    browser -> pool       [label=" log in"];
+    app -> client         [label=" code → token"];
+    laptop -> firewall    [label=" rsync, SSH 22"];
+
+    {rank=same; browser; laptop;}
+    {rank=same; firewall; pool; client;}
+    {rank=same; app; secrets;}
+}

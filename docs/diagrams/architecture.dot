@@ -1,0 +1,82 @@
+// Architecture of the web app: its classes in src/, grouped by layer, and which objects
+// each one is given. An arrow means "is given and calls" (composition through __init__),
+// never inheritance. The web app's arrow to a layer means it is given objects from that
+// layer. The command-line menu (UserInterface, ReportExporter) is left out on purpose: it
+// uses the same layers, and the report is about the deployed web app.
+// Render: sh docs/diagrams/build.sh
+digraph architecture {
+    graph [rankdir=TB, fontname="Helvetica", fontsize=11, nodesep=0.3, ranksep=0.5,
+           newrank=true, compound=true, pad=0.1];
+    node  [shape=box, style="rounded,filled", fillcolor="white", color="#1d6fd6",
+           fontname="Helvetica", fontsize=10, margin="0.12,0.05"];
+    edge  [color="#555555", arrowsize=0.6, fontname="Helvetica", fontsize=8];
+
+    staff [label="Staff member", shape=ellipse, color="#555555", fillcolor="#f2f2f2"];
+
+    subgraph cluster_front {
+        label="Front end"; style="rounded,filled";
+        fillcolor="#eef4fc"; color="#1d6fd6";
+        webui [label=<<b>WebInterface</b><br/><font point-size="9">streamlit_app.py: pages, after login</font>>];
+    }
+
+    subgraph cluster_support {
+        label="Support"; style="rounded,filled"; fillcolor="#f7f7f7"; color="#999999";
+        config [label=<<b>load_config()</b><br/><font point-size="9">config.json</font>>];
+        logger [label=<<b>ActivityLogger</b><br/><font point-size="9">activity.log</font>>];
+    }
+
+    subgraph cluster_output {
+        label="Output"; style="rounded,filled"; fillcolor="#f7f7f7"; color="#999999";
+        vis      [label=<<b>VisualisationService</b><br/><font point-size="9">PNG downloads (matplotlib)</font>>];
+        charts   [label=<<b>InteractiveCharts</b><br/><font point-size="9">web charts (ECharts)</font>>];
+    }
+
+    subgraph cluster_prep {
+        label="Preparation"; style="rounded,filled"; fillcolor="#f7f7f7"; color="#999999";
+        loader  [label=<<b>DataLoader</b><br/><font point-size="9">read CSV, check columns</font>>];
+        cleaner [label=<<b>DataCleaner</b><br/><font point-size="9">dates, names, duplicates</font>>];
+    }
+
+    subgraph cluster_analysis {
+        label="Analysis"; style="rounded,filled"; fillcolor="#f7f7f7"; color="#999999";
+        analytics [label=<<b>BasketAnalytics</b><br/><font point-size="9">statistics, segments, trends</font>>];
+        graph_    [label=<<b>ItemGraph</b><br/><font point-size="9">co-occurrence graph, heap, BFS, lift</font>>];
+    }
+
+    subgraph cluster_storage {
+        label="Storage: all SQL is here"; style="rounded,filled"; fillcolor="#f7f7f7"; color="#999999";
+        repo     [label=<<b>BasketRepository</b><br/><font point-size="9">every query on one dataset</font>>];
+        accounts [label=<<b>AccountService</b><br/><font point-size="9">user row from Cognito sub</font>>];
+        datasets [label=<<b>DatasetManager</b><br/><font point-size="9">a user's datasets, at most 5</font>>];
+        dbm      [label=<<b>DatabaseManager</b><br/><font point-size="9">connection, tables, bulk insert</font>>];
+    }
+
+    postgres [label="PostgreSQL 16", shape=cylinder, color="#555555", fillcolor="#f2f2f2"];
+    csv      [label="Sample CSV\nor upload", shape=note, color="#555555", fillcolor="#f2f2f2"];
+    files    [label="outputs/logs/\nactivity.log", shape=folder, color="#555555", fillcolor="#f2f2f2"];
+
+    staff -> webui;
+
+    // One arrow per layer: the web app is given objects from every layer.
+    webui -> vis        [ltail=cluster_front, lhead=cluster_output];
+    webui -> loader     [ltail=cluster_front, lhead=cluster_prep];
+    webui -> analytics  [ltail=cluster_front, lhead=cluster_analysis];
+    webui -> datasets   [ltail=cluster_front, lhead=cluster_storage];
+    webui -> config     [ltail=cluster_front, lhead=cluster_support, style=dashed];
+
+    // Composition below the front ends.
+    charts -> analytics [ltail=cluster_output];
+    analytics -> graph_ [constraint=false];
+    analytics -> repo   [label=" one dataset_id"];
+    cleaner -> datasets [xlabel="cleaned rows"];
+    loader -> csv;
+    dbm -> postgres     [ltail=cluster_storage, label=" one connection"];
+    logger -> files     [style=dashed];
+
+    // Rows, top to bottom: front ends, output and preparation, analysis and support,
+    // storage, then what lies outside the program.
+    {rank=same; vis; charts; loader; cleaner;}
+    {rank=same; analytics; graph_; config; logger;}
+    {rank=same; repo; accounts; datasets; dbm;}
+    {rank=same; postgres; csv; files;}
+}

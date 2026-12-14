@@ -120,7 +120,8 @@ report/                    reflective report drafts, ai_usage_log.md
 report/latex/              the report in LaTeX (report.tex, figures/), the version to edit since session 17
 report/notes/              per-section report notes, bug log, appendix (filled while building)
 report/screenshots/        screenshots of the system running
-docs/                      requirements_moscow.md, diagrams
+docs/                      requirements_moscow.md
+docs/diagrams/             Graphviz .dot sources and PNGs; build.sh also writes report/latex/figures/diagram_*.pdf
 course_materials/          brief, rubric, lecture slides, read-only
 ```
 

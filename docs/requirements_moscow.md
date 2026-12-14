@@ -190,7 +190,12 @@ side.
 Clear value and easy to add once the Musts work.
 
 - [ ] S1 Export analytics reports (top items, top members) to CSV
-- [ ] S4 Class or architecture diagram for the report (`docs/`)
+- [x] S4 Diagrams for the report (`docs/diagrams/`): architecture (classes and how they
+      are composed), entity-relationship (the six tables), flow (a user from login to
+      results) and AWS deployment. Widened from "class or architecture diagram" at the
+      student's request in session 18. Graphviz sources (`.dot`), rendered to PDF for the
+      report and PNG for the repository; Graphviz is a documentation tool, not part of the
+      app, so the tech stack does not change
 - [ ] S5 PostgreSQL row-level security as a second isolation layer behind M48
 - [x] S6 Interactive charts in the Streamlit app (session 16b). Every chart the web app
       shows (the four tabs of the Charts page and the overview's two charts) is drawn with

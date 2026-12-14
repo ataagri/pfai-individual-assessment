@@ -7,6 +7,10 @@ PostgreSQL, and provides search, CRUD, analytics, an item co-occurrence graph, c
 CSV exports. It has two front ends on the same classes: a Streamlit web app and a
 command-line menu. The application and its database run in Docker.
 
+**Live app: <https://13.41.39.158.sslip.io>.** Choose *Log in or sign up*, register with any
+email address and enter the code Cognito sends, then choose *Start with the sample
+dataset*. Each account works on its own copy of the data.
+
 ## Requirements
 
 - Docker Desktop (or Docker Engine with the Compose plugin). Nothing else needs installing:
@@ -188,7 +192,7 @@ start empty and never change the application's data. Run outside Docker, without
 | `data/raw/` | Original dataset (never modified) |
 | `data/processed/` | Cleaned dataset |
 | `outputs/` | Charts, CSV exports and activity log |
-| `docs/` | Requirements (MoSCoW) and diagrams |
+| `docs/` | Requirements (MoSCoW); `docs/diagrams/` holds the architecture, ER, flow and AWS diagrams (Graphviz sources and PNGs; `sh docs/diagrams/build.sh` redraws them) |
 
 ## Troubleshooting
 
