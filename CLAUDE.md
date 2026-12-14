@@ -2,7 +2,7 @@
 
 Individual coursework for WM9QF-15 Programming for Artificial Intelligence (70% of the module).
 A Python application that loads, cleans, stores, queries, analyses, visualises and exports
-the supermarket basket dataset. The full brief is in `course_materials/`.
+the supermarket basket dataset.
 
 **Phase 1 (done):** command-line app on SQLite. **Phase 2 (agreed 2026-12-13, in progress):**
 PostgreSQL, Docker, a Streamlit app alongside the CLI, Cognito sign-up and login, per-user
@@ -106,23 +106,14 @@ Dockerfile                 one image for the app, the CLI and the tests
 docker-compose.yml         services app and db for local runs and tests
 db/init/                   SQL run once when the db volume is new: creates the test database
 .streamlit/config.toml     Streamlit settings, no secrets (headless, no usage statistics)
-.streamlit/secrets.toml    Cognito client settings; gitignored, never committed
-.streamlit/secrets.toml.example  the same keys with placeholders, committed
+.streamlit/secrets.toml.example  Cognito client settings with placeholders
 deploy/                    production compose.yml, Caddyfile, deploy.sh, create_server_secrets.sh, README.md
 src/                       one class per module (see table below)
 tests/                     unittest tests, test_<module>.py; postgres_test_case.py base class
 data/raw/                  original CSV, never edited
 data/processed/            cleaned CSV
-outputs/charts/            PNG charts
-outputs/exports/           CSV exports of filtered data and reports
-outputs/logs/              activity log
-report/                    reflective report drafts, ai_usage_log.md
-report/latex/              the report in LaTeX (report.tex, figures/), the version to edit since session 17
-report/notes/              per-section report notes, bug log, appendix (filled while building)
-report/screenshots/        screenshots of the system running
 docs/                      requirements_moscow.md
-docs/diagrams/             Graphviz .dot sources and PNGs; build.sh also writes report/latex/figures/diagram_*.pdf
-course_materials/          brief, rubric, lecture slides, read-only
+docs/diagrams/             Graphviz .dot sources, their PNGs, and build.sh that redraws them
 ```
 
 ## Planned classes (one per file in `src/`)
@@ -135,11 +126,11 @@ course_materials/          brief, rubric, lecture slides, read-only
 | `basket_repository.py` | `BasketRepository` | All SQL queries on one dataset: search, filters, CRUD, summaries |
 | `basket_analytics.py` | `BasketAnalytics` | Statistics and insights built on the repository |
 | `item_graph.py` | `ItemGraph` | The advanced data structure and its algorithms |
-| `visualisation_service.py` | `VisualisationService` | matplotlib charts saved to `outputs/charts/` |
+| `visualisation_service.py` | `VisualisationService` | matplotlib charts saved as PNG files |
 | `interactive_charts.py` | `InteractiveCharts` | ECharts option dicts for the web app's interactive charts (S6) |
-| `report_exporter.py` | `ReportExporter` | Write CSV files to `outputs/exports/` |
+| `report_exporter.py` | `ReportExporter` | Write CSV export files |
 | `config_loader.py` | `load_config()` (function) | Read `config.json`, check required keys exist |
-| `activity_logger.py` | `ActivityLogger` | Set up `logging` to `outputs/logs/activity.log` |
+| `activity_logger.py` | `ActivityLogger` | Set up `logging` to the activity log file |
 | `user_interface.py` | `UserInterface` | Command-line menu, input validation |
 | `dataset_manager.py` | `DatasetManager` | Create (at most 5 per user; the first completes onboarding), fill, list and delete a user's datasets |
 | `account_service.py` | `AccountService` | Find or create the user row from Cognito's `sub` (or the local user); say whether onboarding is still needed |
@@ -211,8 +202,7 @@ by the planner's choice (one 16 kB page); its UNIQUE index is usable.
 
 ## Database schema, phase 1 (SQLite, replaced in session 11)
 
-Four tables without users or datasets, dates as ISO text. The full DDL and its `EXPLAIN
-QUERY PLAN` results are kept in `report/notes/appendix.md` (Appendix A and B) for the report.
+Four tables without users or datasets, dates as ISO text.
 
 ## Data structure and algorithm
 
@@ -246,21 +236,19 @@ insights, "common item combinations" and "customers who bought this also bought"
   descriptive (`member_id`, not `m`).
 - **Docstrings** on every class and public method: what it does, its parameters, what it
   returns.
-- **Streamlit**: before writing or changing Streamlit code, load the project skill
-  `developing-with-streamlit` (`.claude/skills/`) and read the reference it routes to. Its
-  docs match Streamlit 1.68, the version in the Docker image. Its advice still gives way to
-  this file: no decorators (so no `@st.fragment` or `@st.dialog`), no string-built SQL.
+- **Streamlit**: no decorators (so no `@st.fragment` or `@st.dialog`), no string-built SQL.
 - **Short methods**: if a method does two things, split it.
 - **Files**: always `with open(...)`. Database connections: open once in `DatabaseManager`,
   close on exit. In Streamlit, one connection per browser session (kept in
   `st.session_state`), because one connection must not be shared by concurrent users.
-- **Secrets**: the database URL comes from the `DATABASE_URL` environment variable and the
-  Cognito settings from `.streamlit/secrets.toml`. Never in `config.json`, code, logs or git.
+- **Secrets**: the database URL comes from the `DATABASE_URL` environment variable.
+  Credentials never go in `config.json`, code, logs or git.
 - **Errors**: catch the specific exception you can handle (`FileNotFoundError`,
   `ValueError`, `psycopg.errors.UniqueViolation`), keep `try` blocks small, log it, show the user a
   clear message. Never `except: pass`. Invalid menu input must never crash the program.
 - **Paths**: read them from `config.json`; no hard-coded paths scattered in classes.
 - **Comments** explain *why*, not *what*.
+- When you write code, explain the key decisions briefly so the student can defend them.
 - Simple list comprehensions are fine; avoid nested comprehensions and long one-liners.
 
 ## Testing
@@ -293,7 +281,7 @@ insights, "common item combinations" and "customers who bought this also bought"
   ```bash
   docker compose run --rm app python -m unittest discover -s tests -v
   ```
-- A Must feature is done only when its tests pass and its report notes are written.
+- A Must feature is done only when its tests pass.
 
 ## Running the app
 
@@ -327,7 +315,7 @@ after the widget is drawn.
 ## Users, datasets and deployment (phase 2 target)
 
 - **Login** (code done in session 15): Streamlit `st.login()` against an Amazon Cognito
-  user pool (OIDC), turned on by an `[auth]` section in `.streamlit/secrets.toml`.
+  user pool (OIDC), turned on by an `[auth]` section (keys in `.streamlit/secrets.toml.example`).
   Cognito's hosted pages do sign-up, email verification, login and password reset; the
   app never handles passwords. Anyone with an email address can sign up (decided
   2026-12-13; the Warwick-only rule was dropped). Warwick's own SSO is out of scope (W7).
@@ -344,12 +332,11 @@ after the widget is drawn.
 - **Deployment** (done in session 16): **one Lightsail instance** (`small_3_0`, Ubuntu
   24.04) running `deploy/compose.yml`: `caddy` (HTTPS, Let's Encrypt for
   `<static IP>.sslip.io`), `app` and `db`, the same image and database as locally.
-  Secrets exist only on the server (`deploy/.env`, `.streamlit/secrets.toml`, mode 600),
-  written once by `deploy/create_server_secrets.sh`; `deploy/deploy.sh` copies the code
-  with rsync (`.dockerignore` as the exclude list) and rebuilds. Chosen by the student
-  over the first plan (container service + managed database) after the container service
-  could not pull the image from ECR; see `deploy/README.md`. Deploy only to the student's
-  separate AWS account for this coursework (see below).
+  Secrets exist only on the server, written once by `deploy/create_server_secrets.sh`;
+  `deploy/deploy.sh` copies the code with rsync (`.dockerignore` as the exclude list) and
+  rebuilds. Chosen by the student over the first plan (container service + managed database)
+  after the container service could not pull the image from ECR; see `deploy/README.md`.
+  Deploy only to the student's separate AWS account for this coursework (see below).
 
 ### AWS account for deployment
 
@@ -375,25 +362,3 @@ after the widget is drawn.
 - At the end of a piece of work, suggest **one short commit message**, a single line under
   60 characters in the imperative, for example `Add DataLoader with column validation`.
   No body, no extra lines.
-
-## Report and academic integrity
-
-- Reflective report: maximum 2,800 words (+10% tolerance). Ten sections set by the brief;
-  drafts live in `report/`. Write the prose at the end, from the notes below; keep each
-  section within its budget in `report/notes/README.md`.
-- **Fill the report notes while developing, not afterwards.** `report/notes/` has one file
-  per report section. When a feature is finished and its tests pass, add short bullets to
-  the matching section (decision, why, alternative rejected) and list its evidence, and
-  tick any point it covers. A feature is not done until its notes are written.
-  - Log every bug in `report/notes/07_testing_and_debugging.md` when it is found: what
-    happened, the cause, the fix, the test added.
-  - Long material (full schema, SQL listings, test case table) goes in
-    `report/notes/appendix.md`; appendices are outside the word count, tables in the main
-    text are not.
-- The brief allows AI collaboration, but the student must critically evaluate, modify and
-  disclose it. After writing or substantially changing code or text, add one line to
-  `report/ai_usage_log.md`: date, what was done, which files. The student reviews every
-  change before keeping it.
-- When you write code, explain the key decisions briefly so the student can defend them.
-- Collect evidence as you go: screenshots in `report/screenshots/`, example SQL queries with
-  output, charts, test runs.

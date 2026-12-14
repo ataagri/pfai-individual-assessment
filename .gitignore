@@ -24,3 +24,6 @@ course_materials/
 
 # Project skill: a link into the local .venv, broken on any other computer
 .claude/skills/developing-with-streamlit
+
+# Local Claude instructions about untracked files (report, course materials)
+CLAUDE.local.md
